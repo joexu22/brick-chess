@@ -1,0 +1,10 @@
+# Each player keeps their own avatar. Layer 31 and mask 0x7fffffff let players pass one another.
+you:
+  per: player
+  avatar: {}
+  walk: {}
+  motion/move: {}
+  physics/body: { shape: capsule, kinematic: true, upright: true, layer: 31, mask: 0x7fffffff }
+  at: [1, 0, .9, 0]
+  size: [.6, 1.8, .6]
+  rotation: [0, 0, 0]
