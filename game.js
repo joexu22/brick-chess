@@ -71,7 +71,7 @@ function dress(want) {
   if (ready) { lay(); remark(); }
 }
 function lay() {
-  for (const m of men) destroy(m.t); men = [];
+  for (const m of men) { destroy(m.t); if (m.hits) destroy(m.hits.victim.t); } men = []; // and one about to be taken
   for (let q = 0; q < 64; q++) if (now.s.b[q]) men.push(man(q, now.s.b[q]));
 }
 const at = (q) => men.find((m) => m.q === q);

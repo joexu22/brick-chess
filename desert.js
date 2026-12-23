@@ -12,8 +12,8 @@ fn fragment(c: VertexOutput) -> Lit {
   let slope = vec2f(.25, .95) * cos(w * 1.9) * .1 * calm;
   let n = normalize(vec3f(-slope.x, 1., -slope.y));
   let patches = grain(p * .07) * .6 + grain(p * .31) * .4;
-  let near = mix(vec3f(.58, .3, .13), vec3f(.72, .44, .2), patches);
-  let color = mix(near, vec3f(.66, .42, .26), smoothstep(30., 260., length(p)));
+  let near = mix(vec3f(.36, .175, .075), vec3f(.47, .26, .115), patches);
+  let color = mix(near, vec3f(.46, .29, .19), smoothstep(30., 260., length(p)));
   return Lit(color, c.at, n, .95, 0., vec3f(0.));
 }
 fn castShadow(c: VertexOutput) -> bool { return false; }

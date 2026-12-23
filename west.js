@@ -10,8 +10,9 @@ export const SIDES = {
 function stetson(g, y, color, band, r = .27, high = .19) {
   plastic(g, color, .55);
   g.lathe([[0, y + high - .03], [.07, y + high], [.125, y + high - .02], [.15, y + .03], [r * .8, y + .012], [r * .8, y - .012], [0, y - .012]], 24);
-  for (const s of [-1, 1]) g.hull([[s * .13, y - .012, -r], [s * .13, y - .012, r], [s * r, y + .075, -r * .62], [s * r, y + .075, r * .62], [s * .13, y + .018, -r], [s * .13, y + .018, r], [s * r, y + .1, -r * .6], [s * r, y + .1, r * .6]]);
-  g.hull([[-.13, y - .012, -r - .03], [.13, y - .012, -r - .03], [-.13, y - .012, r + .02], [.13, y - .012, r + .02], [-.13, y + .015, -r - .03], [.13, y + .015, -r - .03], [-.13, y + .015, r + .02], [.13, y + .015, r + .02]]);
+  // the brim: a round plate, rolled up along both sides
+  g.lathe([[0, y + .012], [r * .97, y + .012], [r, y], [r * .97, y - .012], [0, y - .012]], 32);
+  for (const s of [-1, 1]) g.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - .5) * 2.3; return [s * Math.cos(a) * r, y + .008 + .05 * Math.cos(a * 1.35), Math.sin(a) * r]; }), .024, 8);
   plastic(g, band, .4); g.lathe([[.14, y + .07], [.156, y + .065], [.16, y + .022], [.14, y + .02]], 24);
 }
 const bandana = (g, y, color) => { plastic(g, color, .5); g.torus([0, y - .005, 0], [0, 1, 0], .13, .035, 18); g.hull([[-.12, y, -.13], [.12, y, -.13], [0, y - .15, -.16], [-.12, y, -.16], [.12, y, -.16], [0, y - .15, -.14]]); };
@@ -30,7 +31,7 @@ const star = (g, x, y, z, r) => { metal(g, GOLD, .22); for (let i = 0; i < 5; i+
 const PARTS = {
   1(g, s, cow) { // a cowhand; a young warrior
     const y = body(g, s, { tall: .8, sash: cow ? BROWN : CORAL }); arms(g, s, y); face(g, y, { hair: s.hair });
-    if (cow) { bandana(g, y, IVORY); stetson(g, y + .27, TAN, BROWN, .24, .17); }
+    if (cow) { bandana(g, y, [.38, .1, 260]); stetson(g, y + .27, TAN, BROWN, .24, .17); }
     else { fringe(g, y - .22, .19, 14, HIDE); hairOf(g, y, s.hair); headband(g, y, CORAL); braids(g, y, s.hair, CORAL, .16); feather(g, [.07, y + .24, .15], [.07, .27, .03]); }
   },
   2(g, s, cow) { // a saddled bay; a painted pony
@@ -71,7 +72,7 @@ const PARTS = {
       ring(.13, .24, CORAL); ring(.24, .29, IVORY); ring(.29, .72, HIDE); ring(.72, .78, SUN); ring(.78, 1.03, TEAL);
       plastic(g, INK, .6); g.hull([[-.1, .13, -.29], [.1, .13, -.29], [0, .52, -.18], [-.1, .13, -.315], [.1, .13, -.315], [0, .52, -.2]]);
       plastic(g, WOOD, .7); for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); g.cylinder([x * .03, 1, z * .03], [-x * .12, 1.27, -z * .12], .014, .01, 6); }
-      for (const [a, c] of [[1.2, CORAL], [2.4, TEAL], [3.9, CORAL], [5.1, TEAL]]) { plastic(g, c, .5); const q = r(.5) + .002; g.sphere([Math.sin(a) * q, .5, -Math.cos(a) * q], .06, 14); }
+      for (const [a, c] of [[1.2, CORAL], [2.4, TEAL], [3.9, CORAL], [5.1, TEAL]]) { plastic(g, c, .5); const q = r(.5) - .035; g.sphere([Math.sin(a) * q, .5, -Math.cos(a) * q], .06, 14); }
     }
   },
   5(g, s, cow) { // a rancher in a wide skirt; a warrior woman with a shield
