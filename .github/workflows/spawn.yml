@@ -1,0 +1,64 @@
+name: Brick Chess
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Release this build to players
+        type: boolean
+        default: false
+      notes:
+        description: Player-facing release notes (required for publishing)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - run: bun test ./.github/ci/chess.test.js
+      - run: bash -n .github/ci/deploy.sh
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: spawn-brick-chess
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - name: Install the verified Spawn loader
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --proto '=https' --retry 3 https://www.spawn.co/agent/spawnco-client.tgz -o spawn.tgz
+          echo '1c540066cbb89c606530a0887c560899dcfcd9009f14a3466916fa1759915a81  spawn.tgz' | sha256sum --check
+          tar -xzf spawn.tgz package/loader
+          chmod +x package/loader/spawn.mjs
+          ln -s "$RUNNER_TEMP/package/loader/spawn.mjs" spawn
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Compile, sync Spawn main and verify
+        env:
+          SPAWN_TOKEN: ${{ secrets.SPAWN_TOKEN }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: bash .github/ci/deploy.sh
