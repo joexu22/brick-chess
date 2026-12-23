@@ -6,7 +6,7 @@ import { think, LEVELS } from "./brain.js";
 import { TALL } from "./figures.js";
 import { SETS } from "./sets.js";
 import { play } from "./noise.js";
-import { fish, leela, ask, tend, tip, written } from "./advisor.js";
+import { advise, broken, waking, tend, written } from "./advisor.js";
 import { score, toggle, conduct } from "./music.js";
 import { tale, present, pitch, strike, perform, verdict, quiet, openChapter, toChapters, toTitle } from "./story.js";
 import { CHAPTERS } from "./chapters.js";
@@ -37,25 +37,21 @@ const m0 = (g) => { const m = mine(g), p = m ? seat(g, -m) : null; return p !== 
 const runsGame = (g) => mine(g) !== 0 || !((g.white !== null && here(g.white)) || (g.black !== null && here(g.black)));
 const botSide = (g) => { if (!g.level) return 0; const m = mine(g); return m ? -m : 0; };
 
-// ---- the engines' advice
-const ADVICE = ["Engine: Off", "Stockfish", "Leela", "Both engines"], CHOICES = { engine: ["No engine", "Stockfish", "Leela", "Both engines"], level: ["Two players", "Easy", "Medium", "Hard"], set: SETS.map((s) => s.title) };
+// ---- hints
+const CHOICES = { level: ["Two players", "Easy", "Medium", "Hard"], set: SETS.map((s) => s.title) };
 const own = () => { for (const t of having("advice", "player")) if (t.player === me) return t.advice; return null; };
 const helpOf = (p) => { for (const t of having("advice", "player")) if (t.player === p) return t.advice.engine; return 0; };
 let arrows = [], drawn = "";
-// Each engine asked for, with what it says of the position on the board: only when the next move is mine to make.
+// The three moves suggested for the position on the board: null when it is not mine to move, empty while they are being worked out.
 function counsel(g) {
-  const want = own()?.engine || 0; if (!want || !me || now.over || g.resigned || shown !== g.count || now.s.turn === botSide(g) || !may(g, now.s.turn)) return [];
-  const id = g.round * 1000 + g.count + 1; let moves = null; const can = new Set(now.can);
-  return [[1, fish], [2, leela]].filter(([bit]) => want & bit).map(([bit, e]) => {
-    if (e.id !== id || e.state === "") { moves ??= Array.from({ length: g.count }, (_, i) => g.moves[i]); ask(e, id, moves); }
-    const said = tip(e, id); return { bit, e, best: said ? said.best.filter((b) => can.has(b.move)) : [] };
-  });
+  if (!own()?.engine || !me || now.over || g.resigned || shown !== g.count || now.s.turn === botSide(g) || !may(g, now.s.turn)) return null;
+  const best = advise(g.round * 1000 + g.count + 1, () => Array.from({ length: g.count }, (_, i) => g.moves[i])), can = new Set(now.can);
+  return (best || []).filter((b) => can.has(b.move));
 }
-// One engine shows its three choices, the first one bold. Two show their first choice each.
-function point(all) {
-  const by = new Map(); all.forEach(({ bit, best }) => best.slice(0, all.length > 1 ? 1 : 3).forEach((b, i) => { const was = by.get(b.move); by.set(b.move, { kind: (was?.kind || 0) | bit, thin: i > 0 }); }));
-  const key = [...by].map(([m, a]) => m + ":" + a.kind + a.thin).join(";"); if (key === drawn) return; drawn = key; for (const a of arrows) destroy(a);
-  arrows = [...by].map(([m, { kind, thin }], i) => { const x = xOf(from(m)), z = zOf(from(m)), dx = xOf(to(m)) - x, dz = zOf(to(m)) - z; return spawn({ arrow: { kind, thin, long: Math.round(Math.hypot(dx, dz) * 10) }, at: [1, x, .05 - i * .012, z], rotation: [0, Math.atan2(-dx, -dz), 0] }); });
+// An arrow for each, the first one bold.
+function point(best) {
+  const key = best.map((b) => b.move).join(); if (key === drawn) return; drawn = key; for (const a of arrows) destroy(a);
+  arrows = best.map(({ move: m }, i) => { const x = xOf(from(m)), z = zOf(from(m)), dx = xOf(to(m)) - x, dz = zOf(to(m)) - z; return spawn({ arrow: { thin: i > 0, long: Math.round(Math.hypot(dx, dz) * 10) }, at: [1, x, .05 - i * .012, z], rotation: [0, Math.atan2(-dx, -dz), 0] }); });
 }
 
 // ---- the board as this device shows it
@@ -160,8 +156,8 @@ function under(o, d) {
 const FONT = "font-family:ui-rounded,'SF Pro Rounded','Nunito',system-ui,sans-serif;font-weight:700;box-sizing:border-box;text-align:center;";
 const CARD = FONT + "color:#fff8e6;background:#12304ce8;border-radius:.7em;box-shadow:0 .18em 0 #0b1f33;";
 const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:${ink};background:${c};border-radius:.6em;box-shadow:0 .2em 0 ${low};cursor:pointer;&:hover{filter:brightness(1.08)}&:active{transform:translateY(.12em);box-shadow:0 .08em 0 ${low}}`;
-const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), engine: box("", true), set: box("", true), menu: box("☰", true), heads: [box(), box()], tips: Array.from({ length: 6 }, () => box("", true)), options: Array.from({ length: 4 }, () => box("", true)) };
-let menu = ""; // the open list: "", "engine", "level" or "set"
+const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), hints: box("", true), set: box("", true), menu: box("☰", true), head: box(), tips: Array.from({ length: 3 }, () => box("", true)), options: Array.from({ length: 4 }, () => box("", true)) };
+let menu = ""; // the open list: "", "level" or "set"
 const HIDE = "display:none";
 const GLYPH = ["", "♟", "♞", "♝", "♜", "♛"], VALUE = [0, 1, 3, 3, 5, 9];
 const haul = (side) => [...now.taken[side]].sort((a, b) => b - a).map((k) => GLYPH[k]).join("");
@@ -182,7 +178,7 @@ function screen(g) {
   const text = words(g); ui.state.text = text; f.put(ui.state, small ? 226 : f.w / 2, top, small ? 268 : 290, 38, CARD + "pointer-events:none;", small ? 15 : 17);
   f.put(ui.menu, small ? 24 : 30, top, small ? 36 : 40, 38, KEY("#fff4d8", "#12304c", "#bfae84"), 20);
   const a = haul(1), b = haul(-1), sum = (s) => now.taken[s].reduce((n, k) => n + VALUE[k], 0), lead = sum(1) - sum(-1);
-  const foe = m0(g), helped = foe && helpOf(foe) ? `${foe.name || "Your opponent"} is using ${["", "Stockfish", "Leela", "both engines"][helpOf(foe)]}` : "";
+  const foe = m0(g), helped = foe && helpOf(foe) ? `${foe.name || "Your opponent"} is using hints` : "";
   ui.score.text = helped && Math.floor(time.now / 4) % 2 ? helped : a || b ? `${NAMES[1]} ${a || "–"}   ${NAMES[-1]} ${b || "–"}${lead ? `   ${NAMES[Math.sign(lead)]} +${Math.abs(lead)}` : ""}` : helped;
   f.put(ui.score, f.w / 2, top + 36, Math.min(f.w - 16, 390), 24, a || b || helped ? FONT + "color:#fff;text-shadow:0 1px 3px #0009;pointer-events:none;white-space:pre;" : HIDE, 13);
   const row = small ? [f.w / 2 - 131, f.w / 2, f.w / 2 + 131] : [f.w / 2 - 207, f.w / 2 - 69, f.w / 2 + 207], wide = small ? 123 : 130;
@@ -192,27 +188,19 @@ function screen(g) {
   const m = mine(g), free = !m && [1, -1].find((s) => seat(g, s) === null || !here(seat(g, s)));
   const swap = g.chapter && !now.played ? "" : m && g.level && !now.played ? `Play as ${NAMES[-m]}` : !m && !now.played && g.level && runs ? `Play as ${NAMES[-1]}` : free && !runs ? `Join as ${NAMES[free]}` : m && now.played && !end ? "Resign" : "";
   ui.swap.text = swap; f.put(ui.swap, small ? row[2] : f.w - 66, small ? low - 48 : top, small ? 123 : 118, 34, swap ? KEY("#12304ce0", "#fff8e6", "#0b1f33") : HIDE, 13);
-  const help = own()?.engine || 0; ui.engine.text = ADVICE[help];
-  f.put(ui.engine, small ? row[0] : f.w / 2 + 69, small ? low - 48 : low, small ? 123 : 130, small ? 34 : 40, KEY(help ? "#8f6be8" : "#e3dcf7", help ? "#fff" : "#2b1c55", help ? "#5a3fa6" : "#a79ac9"), small ? 12 : 14);
+  const help = own()?.engine ? 1 : 0; ui.hints.text = help ? "Hints: On" : "Hints: Off";
+  f.put(ui.hints, small ? row[0] : f.w / 2 + 69, small ? low - 48 : low, small ? 123 : 130, small ? 34 : 40, help ? KEY("#f2b72e", "#3a2300", "#b57d0c") : KEY("#fff4d8", "#12304c", "#bfae84"), small ? 12 : 14);
   ui.set.text = `Set: ${SETS[set].short}`; f.put(ui.set, small ? row[1] : 160, small ? low - 48 : top, small ? 123 : 112, small ? 34 : 38, runs && !g.chapter ? KEY("#fff4d8", "#12304c", "#bfae84") : HIDE, small ? 12 : 13);
-  const said = counsel(g); point(said);
-  // Each engine's name and its three best moves: a column at the left, or a row each on an upright phone.
-  [0, 1].forEach((i) => {
-    const waits = !said.length && mine(g) !== 0 && !now.over && !g.resigned ? [[1, fish], [2, leela]].filter(([bit]) => help & bit)[i] : null;
-    const c = said[i] || (waits && { bit: waits[0], e: waits[1], best: [], idle: true }), y = small ? 84 + i * 62 : 76 + i * 146, tone = c?.bit === 1 ? ["#2f9e6b", "#1c6644"] : ["#8f4fd0", "#5c2e8c"];
-    ui.heads[i].text = !c ? "" : c.idle ? `${c.e.title}: waiting for your turn` : c.best.length ? `${c.e.title}: pick a move` : `${c.e.title} ${c.e.state === "failed" ? "could not start" : c.e.state === "loading" ? "is loading…" : "is thinking…"}`;
-    const mid = small ? (f.w - 56) / 2 : 98, step = (f.w - 62) / 3; // an upright phone keeps clear of Spawn's own buttons at the right
-    f.put(ui.heads[i], mid, y, small ? 300 : 172, 20, c ? FONT + "color:#fff;text-shadow:0 1px 3px #000b;pointer-events:none;" : HIDE, 13);
-    for (let k = 0; k < 3; k++) {
-      const b = ui.tips[i * 3 + k], o = c?.best[k]; b.text = o ? `${written(now.s, now.can, o.move)}  ${o.score}` : "";
-      f.put(b, small ? mid + (k - 1) * step : 98, small ? y + 28 : y + 30 + k * 38, small ? step - 6 : 172, 34, o ? KEY(tone[0], "#fff", tone[1]) + "white-space:pre;" + (k ? "opacity:.86;" : "") : HIDE, small ? 13 : 15);
-    }
-  });
-  if (small && menu === "level") for (const b of [ui.engine, ui.set, ui.swap]) f.put(b, 0, 0, 1, 1, HIDE);
+  // The hints: a column at the left, or a row on an upright phone, clear of Spawn's own buttons at its right. They wait out the other side's turn.
+  const said = counsel(g), best = said || [], stays = help && !now.over && !g.resigned && (said || m), mid = small ? (f.w - 56) / 2 : 86, gap = (f.w - 62) / 3;
+  point(best); ui.head.text = !stays ? "" : broken() ? "Hints could not start" : best.length ? "Suggested moves" : !said ? "Waiting for your turn" : waking() ? "Getting hints ready…" : "Thinking…";
+  f.put(ui.head, mid, small ? 92 : 80, small ? 300 : 148, 20, stays ? FONT + "color:#fff;text-shadow:0 1px 3px #000b;pointer-events:none;" : HIDE, 13);
+  ui.tips.forEach((b, k) => { const o = best[k]; b.text = o ? `${written(now.s, now.can, o.move)}  ${o.score}` : ""; f.put(b, small ? mid + (k - 1) * gap : mid, small ? 120 : 110 + k * 38, small ? gap - 6 : 148, 34, o ? (k ? KEY("#fff4d8", "#12304c", "#bfae84") : KEY()) + "white-space:pre;" : HIDE, small ? 13 : 15); });
+  if (small && menu === "level") for (const b of [ui.hints, ui.set, ui.swap]) f.put(b, 0, 0, 1, 1, HIDE);
   // An open list stands over the button that opened it.
   if ((menu === "level" || menu === "set") && !runs) menu = "";
-  const list = menu ? CHOICES[menu] : [], chosen = menu === "engine" ? help : menu === "set" ? set : g.level, wideList = menu === "set" ? 178 : 150;
-  const mx = Math.max(wideList / 2 + 8, small ? row[menu === "engine" ? 0 : 1] : menu === "engine" ? f.w / 2 + 69 : menu === "set" ? 160 : row[1]), up = small && menu !== "level" ? low - 48 : low;
+  const list = menu ? CHOICES[menu] : [], chosen = menu === "set" ? set : g.level, wideList = menu === "set" ? 178 : 150;
+  const mx = Math.max(wideList / 2 + 8, small ? row[1] : menu === "set" ? 160 : row[1]), up = small && menu !== "level" ? low - 48 : low;
   // the set's button is at the top of a wide screen, so its list hangs under it
   ui.options.forEach((b, i) => { const o = list[i]; b.text = o ? (i === chosen ? "✓ " : "") + o : ""; f.put(b, mx, menu === "set" && !small ? top + 48 + i * 44 : up - 48 - (list.length - 1 - i) * 44, wideList, 40, o ? KEY(i === chosen ? "#f2b72e" : "#fff4d8", "#12304c", i === chosen ? "#b57d0c" : "#bfae84") + "z-index:5;" : HIDE, menu === "set" ? 14 : 15); });
   f.put(ui.pick, f.w / 2, f.h / 2 - 48, 330, 116, asking ? CARD + "align-items:flex-start;padding-top:.6em;z-index:2;" : HIDE, 17);
@@ -253,11 +241,11 @@ export function step(dt) {
   if (ui.fresh.press.pressed || ui.again.press.pressed) { quiet(); fresh(g, g.chapter ? CHAPTERS[g.chapter - 1].side : m || 1); }
   if (ui.music.press.pressed) toggle();
   score.battle = !now.over && !g.resigned && now.taken[1].length + now.taken[-1].length >= 8;
-  const list = menu; ui.options.forEach((b, i) => { if (list && b.press.pressed) { if (list === "level") g.level = i; else if (list === "set") g.set = i; else { const a = own(); if (a) a.engine = i; } menu = ""; } });
-  if (ui.engine.press.pressed) menu = list === "engine" ? "" : "engine";
+  const list = menu; ui.options.forEach((b, i) => { if (list && b.press.pressed) { if (list === "level") g.level = i; else g.set = i; menu = ""; } });
+  if (ui.hints.press.pressed) { const a = own(); if (a) a.engine = a.engine ? 0 : 1; }
   if (ui.set.press.pressed) menu = list === "set" ? "" : "set";
   if (ui.level.press.pressed) menu = list === "level" ? "" : "level";
-  ui.tips.forEach((b, i) => { const o = b.press.pressed && shown === g.count && s.said[Math.floor(i / 3)]?.best[i % 3]; if (o) { sit(g, now.s.turn); commit(g, o.move); } });
+  ui.tips.forEach((b, i) => { const o = b.press.pressed && shown === g.count && s.said?.[i]; if (o) { sit(g, now.s.turn); commit(g, o.move); } });
   if (ui.invite.press.pressed) { if (runsGame(g) && g.level) { g.level = 0; g.chapter = 0; } open("spawn:invite"); }
   if (ui.swap.press.pressed) {
     if (s.swap === "Resign") g.resigned = m;

@@ -1,4 +1,4 @@
-// The two engines that advise a player, each on a thread of this device. Nothing is loaded until one is asked for.
+// The two engines behind the hints, each on a thread of this device. Nothing is loaded until one is asked for.
 import { from, to, promo } from "./rules.js";
 const name = (q) => "abcdefgh"[q & 7] + (1 + (q >> 3));
 const uci = (m) => name(from(m)) + name(to(m)) + ["", "", "n", "b", "r", "q"][promo(m)];
@@ -37,7 +37,7 @@ async function wakeFish() {
       else if (data.startsWith("info ") && / pv /.test(data) && !/bound/.test(data)) {
         const mate = data.match(/score mate (-?\d+)/), cp = data.match(/score cp (-?\d+)/), depth = +data.match(/depth (\d+)/)[1];
         const rank = +(data.match(/multipv (\d+)/)?.[1] || 1) - 1; if (rank === 0) best = [];
-        best[rank] = { move: read(data.match(/ pv (\S+)/)[1]), score: mate ? (mate[1] > 0 ? "Mate in " + mate[1] : "Mated in " + -mate[1]) : (cp[1] >= 0 ? "+" : "") + (cp[1] / 100).toFixed(2) };
+        best[rank] = { move: read(data.match(/ pv (\S+)/)[1]), score: mate ? (mate[1] > 0 ? "Mate in " + mate[1] : "Mated in " + -mate[1]) : (cp[1] >= 0 ? "+" : "") + (cp[1] / 100).toFixed(2), win: mate ? (mate[1] > 0 ? 1 : 0) : 1 / (1 + Math.exp(-.00368 * cp[1])) };
         const full = best.filter(Boolean).length === best.length; // a line can be left out, and leaves a gap
         if (full && best.length >= whole.length) whole = [...best];
         if (full && depth > 7 && !e.next && best.length === 3) e.tip = { id: e.asked, best: whole, done: false };
@@ -59,7 +59,7 @@ async function wakeLeela() {
       if (data.failed) return fail(e, data.failed);
       if (data.ready) { e.state = "ready"; go(e); } else if (data.id === e.asked) {
         if (data.done) ended(e);
-        if (data.best) e.tip = { id: data.id, best: data.best.map((b) => ({ move: b.move, score: Math.round(b.win * 100) + "%" })), done: !!data.done };
+        if (data.best) e.tip = { id: data.id, best: data.best.map((b) => ({ move: b.move, win: b.win })), done: !!data.done };
       }
     };
     w.postMessage({ net, kernel }, [net.buffer]);
@@ -87,11 +87,28 @@ export function tend() {
   for (const e of [fish, leela]) if (e.busy && (e.quiet += dt) > QUIET) fall(e, "no answer");
 }
 // Ask an engine about a position, by an id of its own. Asking again for the same one costs nothing.
-export function ask(e, id, moves) {
+function ask(e, id, moves) {
   if (e.id !== id) { e.id = id; e.tip = null; e.next = { id, moves }; }
   if (e.state === "") (e === fish ? wakeFish : wakeLeela)(); else go(e);
 }
-export const tip = (e, id) => e.tip && e.tip.id === id ? e.tip : null;
+const tip = (e, id) => e.tip && e.tip.id === id && e.tip.done ? e.tip.best : null;
+// Both engines' advice as one list of three: { move, win, score }, best first. Null until it is ready, and then it stays as it is for that position.
+// Stockfish is the stronger: a move only Leela likes ranks under all of its own. Leela is not waited for while she is still loading.
+let held = { id: -1, best: null };
+export function advise(id, moves) {
+  if (held.id === id) return held.best;
+  for (const e of [fish, leela]) if (e.id !== id || e.state === "") ask(e, id, moves());
+  const a = tip(fish, id), b = tip(leela, id);
+  if (!a && fish.state !== "failed" || !b && leela.state === "ready" || !a && !b) return null;
+  held = { id, best: blend(a, b) }; return held.best;
+}
+export function blend(a, b) {
+  const all = new Map((a || []).map((m) => [m.move, { ...m }])), least = a ? Math.min(...a.map((m) => m.win)) - .01 : 1;
+  for (const m of b || []) { const o = all.get(m.move); if (!o) all.set(m.move, { move: m.move, win: Math.max(0, Math.min(least, m.win)) }); else if (!/^Mate/.test(o.score || "")) o.win = .7 * o.win + .3 * m.win; }
+  return [...all.values()].sort((x, y) => y.win - x.win).slice(0, 3).map((m) => ({ move: m.move, win: m.win, score: /^Mate in/.test(m.score || "") ? m.score : Math.round(m.win * 100) + "%" }));
+}
+export const broken = () => fish.state === "failed" && leela.state === "failed";
+export const waking = () => fish.state === "loading" && leela.state !== "ready";
 
 // A move as players write it: Nf3, exd5, O-O, e8=Q.
 export function written(s, can, m) {
