@@ -22,10 +22,10 @@ case "${1:-help}" in
     [[ -n $id ]] || { echo "pushed, but no run started: https://github.com/$repo/actions"; exit 1; }
     watch "$id"; echo "In the build room: $build_room" ;;
   play) # play what is in the build room by script, on a computer's screen and a phone's, all at once
-    tmp=$(mktemp -d); bad=0
+    stand_in; tmp=$(mktemp -d); bad=0
     for f in .github/ci/plays/[a-z]*.js; do for glass in desk phone; do n=$(basename "$f" .js); [[ -z ${2:-} || $2 == "$n" ]] || continue
-      (cat .github/ci/plays/_head.js "$f" | spawn play --world "$world" --glass $glass --seconds 600 >"$tmp/$n-$glass" 2>&1 || true) & done; done; wait
-    for r in "$tmp"/*; do echo "== $(basename "$r")"; grep -E '^(All|Its check|[0-9]+ of|FAILED|The play stopped|picture)|Error' "$r" || true; grep -qE '^(All [0-9]+ checks|Its check) held' "$r" && ! grep -qE '^(FAILED|The play stopped)' "$r" || bad=1; done; exit $bad ;;
+      (cat .github/ci/plays/_head.js "$f" | (cd "$game" && spawn play --glass $glass --seconds 600) >"$tmp/$n-$glass" 2>&1 || true) & done; done; wait
+    for r in "$tmp"/*; do echo "== $(basename "$r")"; grep -E '^(All|Its check|[0-9]+ of|FAILED|The play stopped|picture)|Error' "$r" || true; grep -qE '^(All [0-9]+ checks|Its check) held' "$r" && ! grep -qE '^(FAILED|The play stopped)' "$r" || { bad=1; grep -qE '^(All|Its check|[0-9]+ of)' "$r" || head -3 "$r"; }; done; (( bad )) && echo "Some plays FAILED" || echo "All plays passed"; exit $bad ;;
   publish) # release the build room to all players. Only when the owner asks for it
     [[ -n ${2:-} ]] || { echo 'usage: ./dev publish "what is new, for players"'; exit 1; }
     last=$(gh run list -R "$repo" --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
