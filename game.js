@@ -5,7 +5,7 @@ import { replay, from, to, promo, PAWN, KING, QUEEN, ROOK, BISHOP, KNIGHT } from
 import { think, LEVELS } from "./brain.js";
 import { TALL, COLORS } from "./figures.js";
 import { play } from "./noise.js";
-import { fish, leela, ask, tip, written } from "./advisor.js";
+import { fish, leela, ask, tend, tip, written } from "./advisor.js";
 import { score, toggle, conduct } from "./music.js";
 
 const NAMES = { 1: "Navy", [-1]: "Pirates" }, MOST = 598;
@@ -34,23 +34,24 @@ const runsGame = (g) => mine(g) !== 0 || !((g.white !== null && here(g.white)) |
 const botSide = (g) => { if (!g.level) return 0; const m = mine(g); return m ? -m : 0; };
 
 // ---- the engines' advice
-const ADVICE = ["Engine: Off", "Stockfish", "Leela", "Both engines"];
+const ADVICE = ["Engine: Off", "Stockfish", "Leela", "Both engines"], CHOICES = { engine: ["No engine", "Stockfish", "Leela", "Both engines"], level: ["Two players", "Easy", "Medium", "Hard"] };
 const own = () => { for (const t of having("advice", "player")) if (t.player === me) return t.advice; return null; };
 const helpOf = (p) => { for (const t of having("advice", "player")) if (t.player === p) return t.advice.engine; return 0; };
 let arrows = [], drawn = "";
 // Each engine asked for, with what it says of the position on the board: only when the next move is mine to make.
 function counsel(g) {
   const want = own()?.engine || 0; if (!want || !me || now.over || g.resigned || shown !== g.count || now.s.turn === botSide(g) || !may(g, now.s.turn)) return [];
-  const id = g.round * 1000 + g.count + 1; let moves = null;
+  const id = g.round * 1000 + g.count + 1; let moves = null; const can = new Set(now.can);
   return [[1, fish], [2, leela]].filter(([bit]) => want & bit).map(([bit, e]) => {
-    if (e.id !== id) { moves ??= Array.from({ length: g.count }, (_, i) => g.moves[i]); ask(e, id, moves); }
-    const said = tip(e, id); return { bit, e, said: said && now.can.includes(said.move) ? said : null };
+    if (e.id !== id || e.state === "") { moves ??= Array.from({ length: g.count }, (_, i) => g.moves[i]); ask(e, id, moves); }
+    const said = tip(e, id); return { bit, e, best: said ? said.best.filter((b) => can.has(b.move)) : [] };
   });
 }
+// One engine shows its three choices, the first one bold. Two show their first choice each.
 function point(all) {
-  const by = new Map(); for (const { bit, said } of all) if (said) by.set(said.move, (by.get(said.move) || 0) | bit);
-  const key = [...by].join(";"); if (key === drawn) return; drawn = key; for (const a of arrows) destroy(a);
-  arrows = [...by].map(([m, kind], i) => { const x = xOf(from(m)), z = zOf(from(m)), dx = xOf(to(m)) - x, dz = zOf(to(m)) - z; return spawn({ arrow: { kind, long: Math.round(Math.hypot(dx, dz) * 10) }, at: [1, x, .03 + i * .02, z], rotation: [0, Math.atan2(-dx, -dz), 0] }); });
+  const by = new Map(); all.forEach(({ bit, best }) => best.slice(0, all.length > 1 ? 1 : 3).forEach((b, i) => { const was = by.get(b.move); by.set(b.move, { kind: (was?.kind || 0) | bit, thin: i > 0 }); }));
+  const key = [...by].map(([m, a]) => m + ":" + a.kind + a.thin).join(";"); if (key === drawn) return; drawn = key; for (const a of arrows) destroy(a);
+  arrows = [...by].map(([m, { kind, thin }], i) => { const x = xOf(from(m)), z = zOf(from(m)), dx = xOf(to(m)) - x, dz = zOf(to(m)) - z; return spawn({ arrow: { kind, thin, long: Math.round(Math.hypot(dx, dz) * 10) }, at: [1, x, .05 - i * .012, z], rotation: [0, Math.atan2(-dx, -dz), 0] }); });
 }
 
 // ---- the board as this device shows it
@@ -144,7 +145,8 @@ function under(o, d) {
 const FONT = "font-family:ui-rounded,'SF Pro Rounded','Nunito',system-ui,sans-serif;font-weight:700;box-sizing:border-box;text-align:center;";
 const CARD = FONT + "color:#fff8e6;background:#12304ce8;border-radius:.7em;box-shadow:0 .18em 0 #0b1f33;";
 const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:${ink};background:${c};border-radius:.6em;box-shadow:0 .2em 0 ${low};cursor:pointer;&:hover{filter:brightness(1.08)}&:active{transform:translateY(.12em);box-shadow:0 .08em 0 ${low}}`;
-const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), engine: box("", true), tip1: box("", true), tip2: box("", true) };
+const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), engine: box("", true), heads: [box(), box()], tips: Array.from({ length: 6 }, () => box("", true)), options: Array.from({ length: 4 }, () => box("", true)) };
+let menu = ""; // the open list: "", "engine" or "level"
 const HIDE = "display:none";
 const GLYPH = ["", "♟", "♞", "♝", "♜", "♛"], VALUE = [0, 1, 3, 3, 5, 9];
 const haul = (side) => [...now.taken[side]].sort((a, b) => b - a).map((k) => GLYPH[k]).join("");
@@ -177,12 +179,20 @@ function screen(g) {
   const help = own()?.engine || 0; ui.engine.text = ADVICE[help];
   f.put(ui.engine, small ? f.w / 2 - 98 : f.w / 2 + 69, small ? low - 48 : low, small ? 150 : 130, small ? 34 : 40, KEY(help ? "#8f6be8" : "#e3dcf7", help ? "#fff" : "#2b1c55", help ? "#5a3fa6" : "#a79ac9"), small ? 13 : 14);
   const said = counsel(g); point(said);
-  [ui.tip1, ui.tip2].forEach((b, i) => {
-    const c = said[i]; if (!c) { b.text = ""; f.put(b, 0, 0, 1, 1, HIDE); return; }
-    const words = c.said ? `${c.e.title}: ${written(now.s, now.can, c.said.move)}   ${c.said.score}   ▶ Play` : `${c.e.title} ${c.e.state === "failed" ? "could not start" : c.e.state === "loading" ? "is loading…" : "is thinking…"}`;
-    b.text = words; const y = small ? 92 + i * 42 : 84 + i * 42, w = small ? 270 : 236;
-    f.put(b, small ? f.w / 2 : w / 2 + 12, y, w, 36, (c.bit === 1 ? KEY("#2f9e6b", "#fff", "#1c6644") : KEY("#8f4fd0", "#fff", "#5c2e8c")) + "white-space:pre;" + (c.said ? "" : "opacity:.75;"), 14);
+  // Each engine's name and its three best moves: a column at the left, or a row each on an upright phone.
+  [0, 1].forEach((i) => {
+    const c = said[i], y = small ? 84 + i * 62 : 76 + i * 146, tone = c?.bit === 1 ? ["#2f9e6b", "#1c6644"] : ["#8f4fd0", "#5c2e8c"];
+    ui.heads[i].text = !c ? "" : c.best.length ? `${c.e.title}: pick a move` : `${c.e.title} ${c.e.state === "failed" ? "could not start" : c.e.state === "loading" ? "is loading…" : "is thinking…"}`;
+    f.put(ui.heads[i], small ? f.w / 2 : 98, y, small ? 300 : 172, 20, c ? FONT + "color:#fff;text-shadow:0 1px 3px #000b;pointer-events:none;" : HIDE, 13);
+    for (let k = 0; k < 3; k++) {
+      const b = ui.tips[i * 3 + k], o = c?.best[k]; b.text = o ? `${written(now.s, now.can, o.move)}  ${o.score}` : "";
+      f.put(b, small ? f.w / 2 + (k - 1) * 124 : 98, small ? y + 28 : y + 30 + k * 38, small ? 118 : 172, 34, o ? KEY(tone[0], "#fff", tone[1]) + "white-space:pre;" + (k ? "opacity:.86;" : "outline:2px solid #ffe9a8;") : HIDE, small ? 13 : 15);
+    }
   });
+  // An open list stands over the button that opened it.
+  if (menu === "level" && !runs) menu = "";
+  const chosen = menu === "engine" ? help : g.level, mx = small ? (menu === "engine" ? f.w / 2 - 98 : row[1]) : menu === "engine" ? f.w / 2 + 69 : row[1], my = small && menu === "engine" ? low - 48 : low;
+  ui.options.forEach((b, i) => { b.text = menu ? (i === chosen ? "✓ " : "") + CHOICES[menu][i] : ""; f.put(b, mx, my - 48 - (3 - i) * 44, 150, 40, menu ? KEY(i === chosen ? "#f2b72e" : "#fff4d8", "#12304c", i === chosen ? "#b57d0c" : "#bfae84") + "z-index:5;" : HIDE, 15); });
   f.put(ui.pick, f.w / 2, f.h / 2 - 48, 330, 116, asking ? CARD + "align-items:flex-start;padding-top:.6em;z-index:2;" : HIDE, 17);
   [ui.q, ui.n, ui.r, ui.b].forEach((x, i) => f.put(x, f.w / 2 - 117 + i * 78, f.h / 2 - 30, 72, 46, asking ? KEY() + "z-index:3;" : HIDE, 15));
   f.put(ui.again, f.w / 2, small ? low - 104 : low - 52, 150, 44, end && runs ? KEY("#ff7a4d", "#3b0f00", "#ad4020") : HIDE, 18);
@@ -197,9 +207,10 @@ export function step(dt) {
   if (ui.fresh.press.pressed || ui.again.press.pressed) fresh(g, m || 1);
   if (ui.music.press.pressed) toggle();
   score.battle = !now.over && !g.resigned && now.taken[1].length + now.taken[-1].length >= 8;
-  if (ui.engine.press.pressed) { const a = own(); if (a) a.engine = (a.engine + 1) % 4; }
-  [ui.tip1, ui.tip2].forEach((b, i) => { const c = s.said[i]; if (b.press.pressed && c?.said && shown === g.count) { sit(g, now.s.turn); commit(g, c.said.move); } });
-  if (ui.level.press.pressed) g.level = (g.level + 1) % 4;
+  const list = menu; ui.options.forEach((b, i) => { if (list && b.press.pressed) { if (list === "level") g.level = i; else { const a = own(); if (a) a.engine = i; } menu = ""; } });
+  if (ui.engine.press.pressed) menu = list === "engine" ? "" : "engine";
+  if (ui.level.press.pressed) menu = list === "level" ? "" : "level";
+  ui.tips.forEach((b, i) => { const o = b.press.pressed && shown === g.count && s.said[Math.floor(i / 3)]?.best[i % 3]; if (o) { sit(g, now.s.turn); commit(g, o.move); } });
   if (ui.invite.press.pressed) { if (runsGame(g) && g.level) g.level = 0; open("spawn:invite"); }
   if (ui.swap.press.pressed) {
     if (s.swap === "Resign") g.resigned = m;
@@ -212,7 +223,7 @@ export function step(dt) {
     if (!down) down = { x: pointer.x, y: pointer.y, far: 0, q: under(pointer.origin, pointer.direction), button: pointer.buttons };
     down.far = Math.max(down.far, Math.hypot(pointer.x - down.x, pointer.y - down.y));
   } else if (pointer.down && down) down.far = 99;
-  else if (down) { if (down.far < 9 && !(down.button & 2)) { if (asking) { asking = null; picked = -1; remark(); } else tap(g, down.q); } down = null; }
+  else if (down) { if (down.far < 9 && !(down.button & 2)) { if (menu) menu = ""; else if (asking) { asking = null; picked = -1; remark(); } else tap(g, down.q); } down = null; }
 }
 
 // ---- every frame: the camera, the pieces in the air, and the computer's thinking
@@ -227,7 +238,7 @@ turn = orbit(view, (e, drag, pinch) => {
 let job = null, wait = 0;
 const EASE = (u) => u * u * (3 - 2 * u);
 on("frame", (time, dt) => {
-  dt = Math.min(dt, .05); conduct(dt);
+  tend(Math.min(dt, .5)); dt = Math.min(dt, .05); conduct(dt);
   const e = view.view, tall = canvas.height > canvas.width, t = table();
   if (t && me) { // sit behind your own pieces
     const want = mine(t.match) < 0 ? Math.PI : 0;

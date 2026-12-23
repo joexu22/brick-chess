@@ -16,26 +16,30 @@ async function unzip(raw) {
   }
   return out;
 }
-// state: "" not asked for yet, "loading", "ready", "failed". tip: { move, score, sure, done } for the position with that id.
-const engine = (title) => ({ title, state: "", why: "", thread: null, tip: null, id: 0, busy: false, next: null });
+// state: "" not asked for yet, "loading", "ready", "failed". tip: { id, best: [{ move, score }], done } for the position with that id.
+// quiet: seconds since a search began with no end to it. A thread that goes quiet is replaced.
+const engine = (title) => ({ title, state: "", why: "", thread: null, tip: null, id: 0, asked: 0, busy: false, next: null, last: null, quiet: 0, falls: 0 });
 export const fish = engine("Stockfish"), leela = engine("Leela");
+const QUIET = 9, FALLS = 4;
 const fail = (e, why) => { e.state = "failed"; e.why = String(why?.message || why); console.log(e.title + " could not start: " + e.why); };
 
 async function wakeFish() {
   const e = fish; e.state = "loading";
   try {
     const parts = await unzip(await files.bytes("cdn/value.d007564837abee7106da71cffe01b2e8b377e5ded0b9bfa72e66557daff0d1b2.zip"));
-    const w = e.thread = new Worker("stockfish.js"), wasm = parts["stockfish.wasm"].buffer; let best = null;
-    w.onerror = (x) => fail(e, x);
+    const w = e.thread = new Worker("stockfish.js"), wasm = parts["stockfish.wasm"].buffer; let best = [];
+    w.onerror = (x) => fall(e, x);
     w.onmessage = ({ data }) => {
+      if (w !== e.thread) return;
       if (typeof data !== "string") return;
-      if (data === "uciok") { w.postMessage("setoption name Hash value 16"); w.postMessage("isready"); }
+      if (data === "uciok") { w.postMessage("setoption name Hash value 16"); w.postMessage("setoption name MultiPV value 3"); w.postMessage("isready"); }
       else if (data === "readyok") { e.state = "ready"; go(e); }
       else if (data.startsWith("info ") && / pv /.test(data) && !/bound/.test(data)) {
         const mate = data.match(/score mate (-?\d+)/), cp = data.match(/score cp (-?\d+)/), depth = +data.match(/depth (\d+)/)[1];
-        best = { move: read(data.match(/ pv (\S+)/)[1]), score: mate ? (mate[1] > 0 ? "Mate in " + mate[1] : "Mated in " + -mate[1]) : (cp[1] >= 0 ? "+" : "") + (cp[1] / 100).toFixed(2), sure: "depth " + depth, done: false };
-        if (depth > 7 && !e.next) e.tip = { id: e.asked, ...best };
-      } else if (data.startsWith("bestmove")) { e.busy = false; if (!e.next && best) e.tip = { id: e.asked, ...best, move: read(data.split(" ")[1]), done: true }; best = null; go(e); }
+        const rank = +(data.match(/multipv (\d+)/)?.[1] || 1) - 1; if (rank === 0) best = [];
+        best[rank] = { move: read(data.match(/ pv (\S+)/)[1]), score: mate ? (mate[1] > 0 ? "Mate in " + mate[1] : "Mated in " + -mate[1]) : (cp[1] >= 0 ? "+" : "") + (cp[1] / 100).toFixed(2) };
+        if (depth > 7 && !e.next && best.length === 3) e.tip = { id: e.asked, best: [...best], done: false };
+      } else if (data.startsWith("bestmove")) { ended(e); if (!e.next && best[0]) e.tip = { id: e.asked, best: best.filter(Boolean), done: true }; best = []; go(e); }
     };
     w.postMessage({ wasm }, [wasm]); w.postMessage("uci");
   } catch (x) { fail(e, x); }
@@ -45,24 +49,38 @@ async function wakeLeela() {
   try {
     const parts = await unzip(await files.bytes("cdn/value.e498fc589ac7efb2f3975ba5329055503226a83475a1cb658e79a59fc04d0376.zip"));
     const w = e.thread = new Worker("leela.js", { type: "module" }), net = parts["leela.bin"], kernel = parts["kernel.wasm"];
-    w.onerror = (x) => fail(e, x);
+    w.onerror = (x) => fall(e, x);
     w.onmessage = ({ data }) => {
+      if (w !== e.thread) return;
       if (data.failed) return fail(e, data.failed);
-      if (data.ready) { e.state = "ready"; go(e); } else if (data.move !== undefined && data.id === e.asked) e.tip = { id: data.id, move: data.move, score: Math.round(data.win * 100) + "%", sure: data.nodes + " looks", done: !!data.done };
+      if (data.ready) { e.state = "ready"; go(e); } else if (data.id === e.asked) {
+        if (data.done) ended(e);
+        if (data.best) e.tip = { id: data.id, best: data.best.map((b) => ({ move: b.move, score: Math.round(b.win * 100) + "%" })), done: !!data.done };
+      }
     };
     w.postMessage({ net, kernel }, [net.buffer]);
   } catch (x) { fail(e, x); }
 }
+const ended = (e) => { e.busy = false; e.quiet = 0; e.falls = 0; };
 function go(e) {
-  if (e.state !== "ready" || !e.next || e.busy) return;
-  const { id, moves } = e.next; e.next = null; e.asked = id;
+  // Stockfish hears nothing while it searches, so its next position waits; Leela drops the old one herself
+  if (e.state !== "ready" || !e.next || (e.busy && e === fish)) return;
+  const { id, moves } = e.last = e.next; e.next = null; e.asked = id; e.busy = true; e.quiet = 0;
   if (e === leela) e.thread.postMessage({ id, moves });
-  else { e.busy = true; e.thread.postMessage("position startpos" + (moves.length ? " moves " + moves.map(uci).join(" ") : "")); e.thread.postMessage("go movetime 1500"); }
+  // a count of positions, never a time: a thread's clock here can stand still, and a timed search would not end
+  else { e.thread.postMessage("position startpos" + (moves.length ? " moves " + moves.map(uci).join(" ") : "")); e.thread.postMessage("go nodes 250000"); }
 }
+// Start an engine's thread anew with the position it was on.
+function fall(e, why) {
+  try { e.thread?.terminate(); } catch {}
+  e.thread = null; e.busy = false; e.quiet = 0; e.next ??= e.last;
+  if (++e.falls >= FALLS) return fail(e, why); (e === fish ? wakeFish : wakeLeela)();
+}
+export function tend(dt) { for (const e of [fish, leela]) if (e.busy && (e.quiet += dt) > QUIET) fall(e, "no answer"); }
 // Ask an engine about a position, by an id of its own. Asking again for the same one costs nothing.
 export function ask(e, id, moves) {
-  if (e.state === "") (e === fish ? wakeFish : wakeLeela)();
-  if (e.id === id) return; e.id = id; e.tip = null; e.next = { id, moves }; go(e);
+  if (e.id !== id) { e.id = id; e.tip = null; e.next = { id, moves }; }
+  if (e.state === "") (e === fish ? wakeFish : wakeLeela)(); else go(e);
 }
 export const tip = (e, id) => e.tip && e.tip.id === id ? e.tip : null;
 

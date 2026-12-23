@@ -1,6 +1,6 @@
 // A small tree search over Leela's network, of the kind lc0 does (PUCT).
 import { start, make, unmake, inCheck, legal, bare } from "./rules.js";
-const CPUCT = 1.75, FPU = .33, SOFT = 1 / 1.36;
+const CPUCT = 1.75, FPU = .33, SOFT = 1 / 1.36, LEAST = 32; // looks taken even when the clock says time is up: a thread's clock here can stop or jump
 export function search(look, moves, nodes, over) {
   const s = start(), past = [];
   const push = () => { const b = s.b.slice(); let times = 0; for (const p of past) if (p.b.every((v, i) => v === b[i])) times++; past.unshift({ b, times }); };
@@ -27,11 +27,11 @@ export function search(look, moves, nodes, over) {
     }
     k.n++; k.w += v; return v;
   }
+  // her three best moves, most visited first, each with the share of the point it expects
   const answer = () => {
-    if (!root.moves) return null; let at = 0, most = -1;
-    root.kids.forEach((c, i) => { const n = (c ? c.n : 0) + root.odds[i] * .5; if (n > most) { most = n; at = i; } });
-    const c = root.kids[at], score = c ? -c.w / c.n : root.w / root.n, drawn = c?.end === -1 ? 0 : (c?.wdl ?? root.wdl).draw;
-    return { move: root.moves[at], win: Math.max(0, Math.min(1, (1 + score) / 2)), draw: drawn, nodes: count };
+    if (!root.moves) return null; const lead = root.w / root.n;
+    const best = root.moves.map((move, k) => { const c = root.kids[k]; return { move, looks: (c ? c.n : 0) + root.odds[k] * .5, win: Math.max(0, Math.min(1, (1 + (c ? -c.w / c.n : lead - .1)) / 2)) }; }).sort((x, y) => y.looks - x.looks).slice(0, 3);
+    return { best, nodes: count };
   };
-  return { step() { if (count >= nodes || over() || root.end !== null) return false; visit(root, 0); count++; return true; }, answer };
+  return { step() { if (count >= nodes || (count >= LEAST && over()) || root.end !== null) return false; visit(root, 0); count++; return true; }, answer };
 }

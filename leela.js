@@ -1,7 +1,7 @@
-// Leela's thread. In: { kernel, net } once, then { id, moves }. Out: { ready } or { failed }, then { id, move, win, draw, nodes, done }.
+// Leela's thread. In: { kernel, net } once, then { id, moves }. Out: { ready } or { failed }, then { id, best: [{ move, win }], nodes, done }.
 import { network } from "./leela-net.js";
 import { search } from "./leela-search.js";
-const NODES = 400, SECONDS = 1.8;
+const NODES = 160, SECONDS = 2; // the count ends a search; the clock may only end it sooner
 let look = null, asked = null, running = false;
 const clock = () => Date.now(), rest = () => new Promise((done) => setTimeout(done, 0));
 async function run() {
