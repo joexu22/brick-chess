@@ -5,6 +5,7 @@ import { replay, from, to, promo, PAWN, KING, QUEEN, ROOK, BISHOP, KNIGHT } from
 import { think, LEVELS } from "./brain.js";
 import { TALL, COLORS } from "./figures.js";
 import { play } from "./noise.js";
+import { score, toggle, conduct } from "./music.js";
 
 const NAMES = { 1: "Navy", [-1]: "Pirates" }, MOST = 598;
 const xOf = (q) => (q & 7) - 3.5, zOf = (q) => 3.5 - (q >> 3);
@@ -120,7 +121,7 @@ function under(o, d) {
 const FONT = "font-family:ui-rounded,'SF Pro Rounded','Nunito',system-ui,sans-serif;font-weight:700;box-sizing:border-box;text-align:center;";
 const CARD = FONT + "color:#fff8e6;background:#12304ce8;border-radius:.7em;box-shadow:0 .18em 0 #0b1f33;";
 const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:${ink};background:${c};border-radius:.6em;box-shadow:0 .2em 0 ${low};cursor:pointer;&:hover{filter:brightness(1.08)}&:active{transform:translateY(.12em);box-shadow:0 .08em 0 ${low}}`;
-const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true) };
+const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true) };
 const HIDE = "display:none";
 const GLYPH = ["", "♟", "♞", "♝", "♜", "♛"], VALUE = [0, 1, 3, 3, 5, 9];
 const haul = (side) => [...now.taken[side]].sort((a, b) => b - a).map((k) => GLYPH[k]).join("");
@@ -152,6 +153,7 @@ function screen(g) {
   f.put(ui.pick, f.w / 2, f.h / 2 - 48, 330, 116, asking ? CARD + "align-items:flex-start;padding-top:.6em;z-index:2;" : HIDE, 17);
   [ui.q, ui.n, ui.r, ui.b].forEach((x, i) => f.put(x, f.w / 2 - 117 + i * 78, f.h / 2 - 30, 72, 46, asking ? KEY() + "z-index:3;" : HIDE, 15));
   f.put(ui.again, f.w / 2, small ? low - 104 : low - 52, 150, 44, end && runs ? KEY("#ff7a4d", "#3b0f00", "#ad4020") : HIDE, 18);
+  f.put(ui.music, small ? 25 : 30, top, 40, 38, (score.on ? KEY("#f2b72e") : KEY("#5b6f80", "#1c2b38", "#33434f")) + (score.on ? "" : "text-decoration:line-through;"), 20);
   return { swap, free };
 }
 
@@ -161,6 +163,8 @@ export function step(dt) {
   const g = t.match; follow(g);
   const s = screen(g), m = mine(g);
   if (ui.fresh.press.pressed || ui.again.press.pressed) fresh(g, m || 1);
+  if (ui.music.press.pressed) toggle();
+  score.battle = !now.over && !g.resigned && now.taken[1].length + now.taken[-1].length >= 8;
   if (ui.level.press.pressed) g.level = (g.level + 1) % 4;
   if (ui.invite.press.pressed) { if (runsGame(g) && g.level) g.level = 0; open("spawn:invite"); }
   if (ui.swap.press.pressed) {
@@ -189,7 +193,7 @@ turn = orbit(view, (e, drag, pinch) => {
 let job = null, wait = 0;
 const EASE = (u) => u * u * (3 - 2 * u);
 on("frame", (time, dt) => {
-  dt = Math.min(dt, .05);
+  dt = Math.min(dt, .05); conduct(dt);
   const e = view.view, tall = canvas.height > canvas.width, t = table();
   if (t && me) { // sit behind your own pieces
     const want = mine(t.match) < 0 ? Math.PI : 0;
