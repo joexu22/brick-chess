@@ -1,4 +1,4 @@
-name: ""
-description: ""
+name: "Brick Chess"
+description: "Pirates against the royal navy, on a chessboard at sea. Play the computer or a friend. Captured pieces burst into bricks."
 engine:
   core: 2

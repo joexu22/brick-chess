@@ -1,0 +1,3 @@
+# The one shared thing: the list of moves is the whole game, and every device works the board out from it.
+table:
+  match: {}

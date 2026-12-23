@@ -8,3 +8,6 @@ This folder is the game. Install `spawn` with `bun add -g https://www.spawn.co/a
 - Run `spawn doing "<task>"` when you start or switch tasks. The build room shows it.
 
 Notes about this game go below.
+
+- Brick Chess: `match.js` on the one shared `table` holds the list of moves, which is the whole game. `rules.js` (rules) and `brain.js` (computer) draw nothing and run under bun. `game.js` turns moves into pieces, taps into moves, and draws the controls. `figures.js` models the twelve pieces.
+- All art is original. Do not add LEGO's name, logo or files from the 1998 game.
