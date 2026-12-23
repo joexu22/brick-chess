@@ -3,12 +3,14 @@ import { orbit } from "lib/camera/orbit";
 import { fit, box } from "lib/boxes/fit";
 import { replay, from, to, promo, PAWN, KING, QUEEN, ROOK, BISHOP, KNIGHT } from "./rules.js";
 import { think, LEVELS } from "./brain.js";
-import { TALL, COLORS } from "./figures.js";
+import { TALL } from "./figures.js";
+import { SETS } from "./sets.js";
 import { play } from "./noise.js";
 import { fish, leela, ask, tend, tip, written } from "./advisor.js";
 import { score, toggle, conduct } from "./music.js";
 
-const NAMES = { 1: "Navy", [-1]: "Pirates" }, MOST = 598;
+const MOST = 598;
+let NAMES = SETS[0].names, set = -1, place = []; // the set this device shows, and the things it stands in
 const xOf = (q) => (q & 7) - 3.5, zOf = (q) => 3.5 - (q >> 3);
 const facing = (side) => side > 0 ? 0 : Math.PI;
 export const view = spawn({ view: { yaw: .5, tilt: .5, zoom: 1 }, camera: .6, at: [1, 0, 9, 14], rotation: [0, 0, 0] });
@@ -34,7 +36,7 @@ const runsGame = (g) => mine(g) !== 0 || !((g.white !== null && here(g.white)) |
 const botSide = (g) => { if (!g.level) return 0; const m = mine(g); return m ? -m : 0; };
 
 // ---- the engines' advice
-const ADVICE = ["Engine: Off", "Stockfish", "Leela", "Both engines"], CHOICES = { engine: ["No engine", "Stockfish", "Leela", "Both engines"], level: ["Two players", "Easy", "Medium", "Hard"] };
+const ADVICE = ["Engine: Off", "Stockfish", "Leela", "Both engines"], CHOICES = { engine: ["No engine", "Stockfish", "Leela", "Both engines"], level: ["Two players", "Easy", "Medium", "Hard"], set: SETS.map((s) => s.title) };
 const own = () => { for (const t of having("advice", "player")) if (t.player === me) return t.advice; return null; };
 const helpOf = (p) => { for (const t of having("advice", "player")) if (t.player === p) return t.advice.engine; return 0; };
 let arrows = [], drawn = "";
@@ -59,7 +61,14 @@ let now = replay([], 0), round = -1, shown = -1, ready = false;
 let men = [], chips = [], marks = [], picked = -1, asking = null, flash = 0;
 function man(q, p) {
   const kind = Math.abs(p), side = Math.sign(p);
-  return { q, kind, side, t: spawn({ piece: { kind, navy: side > 0 }, at: [1, xOf(q), .005, zOf(q)], rotation: [0, facing(side), 0] }), go: null };
+  return { q, kind, side, t: spawn({ piece: { kind, white: side > 0, set }, at: [1, xOf(q), .005, zOf(q)], rotation: [0, facing(side), 0] }), go: null };
+}
+// Put down the set the game is played with: its board, its country and its figures. The game itself does not change.
+function dress(want) {
+  if (want === set) return; set = want; const s = SETS[set]; NAMES = s.names; score.set = set;
+  for (const t of place) destroy(t);
+  place = [spawn({ board: { west: set === 1 }, at: [1, 0, 0, 0] }), spawn({ [set ? "desert" : "sea"]: true, at: [1, 0, -1.25, 0], size: [1200, 1, 1200] }), ...s.round.map(([kind, x, y, z, a]) => spawn({ isle: { kind }, at: [1, x, y, z], rotation: [0, a, 0] }))];
+  if (ready) { lay(); remark(); }
 }
 function lay() {
   for (const m of men) destroy(m.t); men = [];
@@ -68,7 +77,7 @@ function lay() {
 const at = (q) => men.find((m) => m.q === q);
 function slide(m, q, wait = 0) { m.go = { x: xOf(m.q), z: zOf(m.q), t: -wait, long: .32 + .035 * Math.hypot(xOf(q) - xOf(m.q), zOf(q) - zOf(m.q)), hop: m.kind === KNIGHT ? 1.5 : .55 }; m.q = q; }
 function smash(m, dx, dz) {
-  const paint = COLORS[m.side], x = m.t.at.x, z = m.t.at.z; destroy(m.t);
+  const paint = SETS[set].colors[m.side], x = m.t.at.x, z = m.t.at.z; destroy(m.t);
   const n = Math.round(20 * Math.min(1, detail)) + m.kind * 2;
   for (let i = 0; i < n; i++) {
     const a = i * 2.399, out = .6 + (i * 37 % 11) / 7, y = .15 + TALL[m.kind] * (i / n), s = .13 + (i % 3) * .03, c = paint[i % paint.length];
@@ -145,8 +154,8 @@ function under(o, d) {
 const FONT = "font-family:ui-rounded,'SF Pro Rounded','Nunito',system-ui,sans-serif;font-weight:700;box-sizing:border-box;text-align:center;";
 const CARD = FONT + "color:#fff8e6;background:#12304ce8;border-radius:.7em;box-shadow:0 .18em 0 #0b1f33;";
 const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:${ink};background:${c};border-radius:.6em;box-shadow:0 .2em 0 ${low};cursor:pointer;&:hover{filter:brightness(1.08)}&:active{transform:translateY(.12em);box-shadow:0 .08em 0 ${low}}`;
-const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), engine: box("", true), heads: [box(), box()], tips: Array.from({ length: 6 }, () => box("", true)), options: Array.from({ length: 4 }, () => box("", true)) };
-let menu = ""; // the open list: "", "engine" or "level"
+const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), engine: box("", true), set: box("", true), heads: [box(), box()], tips: Array.from({ length: 6 }, () => box("", true)), options: Array.from({ length: 4 }, () => box("", true)) };
+let menu = ""; // the open list: "", "engine", "level" or "set"
 const HIDE = "display:none";
 const GLYPH = ["", "♟", "♞", "♝", "♜", "♛"], VALUE = [0, 1, 3, 3, 5, 9];
 const haul = (side) => [...now.taken[side]].sort((a, b) => b - a).map((k) => GLYPH[k]).join("");
@@ -157,7 +166,7 @@ function words(g) {
   if (now.over) return `Draw: ${now.over}`;
   const check = now.check ? "Check! " : "";
   if (bot === side) return check + `${NAMES[side]} are thinking…`;
-  if (may(g, side)) return check + (now.played ? `${m === side ? "Your move" : `${NAMES[side]} to move`}` : `Tap a ${side > 0 ? "navy" : "pirate"} piece to start`);
+  if (may(g, side)) return check + (now.played ? `${m === side ? "Your move" : `${NAMES[side]} to move`}` : `Tap a ${SETS[set].one[side]} piece to start`);
   const who = seat(g, side); return check + (who ? `${who.name || NAMES[side]} to move` : `Waiting for ${NAMES[side]}`);
 }
 let turn = null, down = null, home = 0, spun = false;
@@ -167,17 +176,18 @@ function screen(g) {
   const text = words(g); ui.state.text = text; f.put(ui.state, f.w / 2, top, small ? 300 : 290, 38, CARD + "pointer-events:none;", 17);
   const a = haul(1), b = haul(-1), sum = (s) => now.taken[s].reduce((n, k) => n + VALUE[k], 0), lead = sum(1) - sum(-1);
   const foe = m0(g), helped = foe && helpOf(foe) ? `${foe.name || "Your opponent"} is using ${["", "Stockfish", "Leela", "both engines"][helpOf(foe)]}` : "";
-  ui.score.text = helped && Math.floor(time.now / 4) % 2 ? helped : a || b ? `Navy ${a || "–"}   Pirates ${b || "–"}${lead ? `   ${lead > 0 ? "Navy" : "Pirates"} +${Math.abs(lead)}` : ""}` : helped;
+  ui.score.text = helped && Math.floor(time.now / 4) % 2 ? helped : a || b ? `${NAMES[1]} ${a || "–"}   ${NAMES[-1]} ${b || "–"}${lead ? `   ${NAMES[Math.sign(lead)]} +${Math.abs(lead)}` : ""}` : helped;
   f.put(ui.score, f.w / 2, top + 36, Math.min(f.w - 16, 390), 24, a || b || helped ? FONT + "color:#fff;text-shadow:0 1px 3px #0009;pointer-events:none;white-space:pre;" : HIDE, 13);
   const row = small ? [f.w / 2 - 131, f.w / 2, f.w / 2 + 131] : [f.w / 2 - 207, f.w / 2 - 69, f.w / 2 + 207], wide = small ? 123 : 130;
   f.put(ui.fresh, row[0], low, wide, 40, runs ? KEY() : HIDE, 15);
   ui.level.text = g.level ? `Computer: ${LEVELS[g.level].name}` : "Two players"; f.put(ui.level, row[1], low, wide, 40, runs ? KEY("#fff4d8", "#12304c", "#bfae84") : HIDE, 12);
   f.put(ui.invite, row[2], low, wide, 40, KEY("#3fae8f", "#062b22", "#23705a"), 15);
   const m = mine(g), free = !m && [1, -1].find((s) => seat(g, s) === null || !here(seat(g, s)));
-  const swap = m && g.level && !now.played ? `Play as ${NAMES[-m]}` : !m && !now.played && g.level && runs ? "Play as Pirates" : free && !runs ? `Join as ${NAMES[free]}` : m && now.played && !end ? "Resign" : "";
-  ui.swap.text = swap; f.put(ui.swap, small ? f.w / 2 + 98 : f.w - 66, small ? low - 48 : top, small ? 150 : 118, 34, swap ? KEY("#12304ce0", "#fff8e6", "#0b1f33") : HIDE, 13);
+  const swap = m && g.level && !now.played ? `Play as ${NAMES[-m]}` : !m && !now.played && g.level && runs ? `Play as ${NAMES[-1]}` : free && !runs ? `Join as ${NAMES[free]}` : m && now.played && !end ? "Resign" : "";
+  ui.swap.text = swap; f.put(ui.swap, small ? row[2] : f.w - 66, small ? low - 48 : top, small ? 123 : 118, 34, swap ? KEY("#12304ce0", "#fff8e6", "#0b1f33") : HIDE, 13);
   const help = own()?.engine || 0; ui.engine.text = ADVICE[help];
-  f.put(ui.engine, small ? f.w / 2 - 98 : f.w / 2 + 69, small ? low - 48 : low, small ? 150 : 130, small ? 34 : 40, KEY(help ? "#8f6be8" : "#e3dcf7", help ? "#fff" : "#2b1c55", help ? "#5a3fa6" : "#a79ac9"), small ? 13 : 14);
+  f.put(ui.engine, small ? row[0] : f.w / 2 + 69, small ? low - 48 : low, small ? 123 : 130, small ? 34 : 40, KEY(help ? "#8f6be8" : "#e3dcf7", help ? "#fff" : "#2b1c55", help ? "#5a3fa6" : "#a79ac9"), small ? 12 : 14);
+  ui.set.text = `Set: ${SETS[set].short}`; f.put(ui.set, small ? row[1] : 112, small ? low - 48 : top, small ? 123 : 112, small ? 34 : 38, runs ? KEY("#fff4d8", "#12304c", "#bfae84") : HIDE, small ? 12 : 13);
   const said = counsel(g); point(said);
   // Each engine's name and its three best moves: a column at the left, or a row each on an upright phone.
   [0, 1].forEach((i) => {
@@ -191,11 +201,13 @@ function screen(g) {
       f.put(b, small ? mid + (k - 1) * step : 98, small ? y + 28 : y + 30 + k * 38, small ? step - 6 : 172, 34, o ? KEY(tone[0], "#fff", tone[1]) + "white-space:pre;" + (k ? "opacity:.86;" : "") : HIDE, small ? 13 : 15);
     }
   });
-  if (small && menu === "level") for (const b of [ui.engine, ui.swap]) f.put(b, 0, 0, 1, 1, HIDE);
+  if (small && menu === "level") for (const b of [ui.engine, ui.set, ui.swap]) f.put(b, 0, 0, 1, 1, HIDE);
   // An open list stands over the button that opened it.
-  if (menu === "level" && !runs) menu = "";
-  const chosen = menu === "engine" ? help : g.level, mx = small ? (menu === "engine" ? f.w / 2 - 98 : row[1]) : menu === "engine" ? f.w / 2 + 69 : row[1], my = small && menu === "engine" ? low - 48 : low;
-  ui.options.forEach((b, i) => { b.text = menu ? (i === chosen ? "✓ " : "") + CHOICES[menu][i] : ""; f.put(b, mx, my - 48 - (3 - i) * 44, 150, 40, menu ? KEY(i === chosen ? "#f2b72e" : "#fff4d8", "#12304c", i === chosen ? "#b57d0c" : "#bfae84") + "z-index:5;" : HIDE, 15); });
+  if ((menu === "level" || menu === "set") && !runs) menu = "";
+  const list = menu ? CHOICES[menu] : [], chosen = menu === "engine" ? help : menu === "set" ? set : g.level, wideList = menu === "set" ? 178 : 150;
+  const mx = Math.max(wideList / 2 + 8, small ? row[menu === "engine" ? 0 : 1] : menu === "engine" ? f.w / 2 + 69 : menu === "set" ? 112 : row[1]), up = small && menu !== "level" ? low - 48 : low;
+  // the set's button is at the top of a wide screen, so its list hangs under it
+  ui.options.forEach((b, i) => { const o = list[i]; b.text = o ? (i === chosen ? "✓ " : "") + o : ""; f.put(b, mx, menu === "set" && !small ? top + 48 + i * 44 : up - 48 - (list.length - 1 - i) * 44, wideList, 40, o ? KEY(i === chosen ? "#f2b72e" : "#fff4d8", "#12304c", i === chosen ? "#b57d0c" : "#bfae84") + "z-index:5;" : HIDE, menu === "set" ? 14 : 15); });
   f.put(ui.pick, f.w / 2, f.h / 2 - 48, 330, 116, asking ? CARD + "align-items:flex-start;padding-top:.6em;z-index:2;" : HIDE, 17);
   [ui.q, ui.n, ui.r, ui.b].forEach((x, i) => f.put(x, f.w / 2 - 117 + i * 78, f.h / 2 - 30, 72, 46, asking ? KEY() + "z-index:3;" : HIDE, 15));
   f.put(ui.again, f.w / 2, small ? low - 104 : low - 52, 150, 44, end && runs ? KEY("#ff7a4d", "#3b0f00", "#ad4020") : HIDE, 18);
@@ -205,13 +217,14 @@ function screen(g) {
 
 export function step(dt) {
   const t = table(); if (!t || !me) return;
-  const g = t.match; follow(g);
+  const g = t.match; dress(SETS[g.set] ? g.set : 0); follow(g);
   const s = screen(g), m = mine(g);
   if (ui.fresh.press.pressed || ui.again.press.pressed) fresh(g, m || 1);
   if (ui.music.press.pressed) toggle();
   score.battle = !now.over && !g.resigned && now.taken[1].length + now.taken[-1].length >= 8;
-  const list = menu; ui.options.forEach((b, i) => { if (list && b.press.pressed) { if (list === "level") g.level = i; else { const a = own(); if (a) a.engine = i; } menu = ""; } });
+  const list = menu; ui.options.forEach((b, i) => { if (list && b.press.pressed) { if (list === "level") g.level = i; else if (list === "set") g.set = i; else { const a = own(); if (a) a.engine = i; } menu = ""; } });
   if (ui.engine.press.pressed) menu = list === "engine" ? "" : "engine";
+  if (ui.set.press.pressed) menu = list === "set" ? "" : "set";
   if (ui.level.press.pressed) menu = list === "level" ? "" : "level";
   ui.tips.forEach((b, i) => { const o = b.press.pressed && shown === g.count && s.said[Math.floor(i / 3)]?.best[i % 3]; if (o) { sit(g, now.s.turn); commit(g, o.move); } });
   if (ui.invite.press.pressed) { if (runsGame(g) && g.level) g.level = 0; open("spawn:invite"); }

@@ -1,5 +1,6 @@
 // The sea: one flat sheet whose ripples are only in how it takes the light.
 export const schema = "bool";
+export const local = true;
 export const bounds = [1200, 2, 1200];
 export function mesh(m) { m.vertex(-.5, 0, -.5); m.vertex(.5, 0, -.5); m.vertex(.5, 0, .5); m.vertex(-.5, 0, -.5); m.vertex(.5, 0, .5); m.vertex(-.5, 0, .5); }
 export const shader = `

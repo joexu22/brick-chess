@@ -1,17 +1,17 @@
 // The twelve brick-built pieces, in meters, feet at y 0, looking to -z. kind as in rules.js, navy or pirates.
-const SKIN = [.83, .115, 82], GOLD = [.8, .145, 86], INK = [.2, .015, 260], IVORY = [.95, .015, 90], WOOD = [.5, .085, 55], STEEL = [.62, .015, 250], STONE = [.76, .02, 250];
+export const SKIN = [.83, .115, 82], GOLD = [.8, .145, 86], INK = [.2, .015, 260], IVORY = [.95, .015, 90], WOOD = [.5, .085, 55], STEEL = [.62, .015, 250], STONE = [.76, .02, 250];
 const SIDE = { navy: { coat: [.5, .17, 258], dark: [.33, .11, 262], trim: IVORY, base: [.93, .02, 240], hair: [.45, .08, 55] }, pirates: { coat: [.52, .2, 27], dark: [.24, .02, 30], trim: [.3, .02, 30], base: [.3, .04, 25], hair: [.22, .02, 40] } };
-const plastic = (g, c, rough = .3) => g.color(...c).metalness(0).roughness(rough);
-const metal = (g, c, rough = .28) => g.color(...c).metalness(.3).roughness(rough);
-const brick = (g, x, y, z, w, h, d, bevel = .022) => g.box([x - w / 2, y, z - d / 2], [x + w / 2, y + h, z + d / 2], bevel);
+export const plastic = (g, c, rough = .3) => g.color(...c).metalness(0).roughness(rough);
+export const metal = (g, c, rough = .28) => g.color(...c).metalness(.3).roughness(rough);
+export const brick = (g, x, y, z, w, h, d, bevel = .022) => g.box([x - w / 2, y, z - d / 2], [x + w / 2, y + h, z + d / 2], bevel);
 const stud = (g, x, y, z, r = .075, h = .05) => g.lathe([[0, y + h], [r - .012, y + h], [r, y + h - .012], [r, y]].map(([a, b]) => [a, b]), 16) && 0;
 function studAt(g, x, y, z, r, h) { g.save(); g.translate(x, 0, z); stud(g, 0, y, 0, r, h); g.restore(); }
-function base(g, s) {
+export function base(g, s) {
   plastic(g, s.base, .35);
   g.lathe([[0, .1], [.33, .1], [.36, .07], [.36, 0], [0, 0]], 32);
   plastic(g, s.coat, .3); g.lathe([[0, .13], [.29, .13], [.305, .115], [.305, .1], [0, .1]], 32);
 }
-function face(g, y, { beard, patch, hair } = {}) {
+export function face(g, y, { beard, patch, hair } = {}) {
   plastic(g, SKIN, .34); brick(g, 0, y, 0, .3, .27, .28, .06);
   plastic(g, INK, .2);
   g.cylinder([-.065, y + .16, -.137], [-.065, y + .16, -.15], .02, .02, 12);
@@ -21,7 +21,7 @@ function face(g, y, { beard, patch, hair } = {}) {
   else brick(g, 0, y + .07, -.14, .1, .018, .015, .004);
   if (hair) { plastic(g, hair, .6); brick(g, 0, y + .06, .13, .3, .2, .07, .025); }
 }
-function body(g, s, { tall = 1, sash, buttons } = {}) {
+export function body(g, s, { tall = 1, sash, buttons } = {}) {
   const leg = .2 * tall, top = .13 + leg;
   plastic(g, s.dark); brick(g, -.085, .13, 0, .15, leg, .2); brick(g, .085, .13, 0, .15, leg, .2);
   plastic(g, s.coat);
@@ -32,7 +32,7 @@ function body(g, s, { tall = 1, sash, buttons } = {}) {
   return y + h;
 }
 // two arms from the shoulders; each hand's place comes back
-function arms(g, s, y, left = [-.27, -.2, -.1], right = [.27, -.2, -.1]) {
+export function arms(g, s, y, left = [-.27, -.2, -.1], right = [.27, -.2, -.1]) {
   for (const [x, hand] of [[-.18, left], [.18, right]]) {
     plastic(g, s.coat); g.tube([[x, y - .05, 0], [(x + hand[0]) / 2 + Math.sign(x) * .03, y + hand[1] / 2 - .02, hand[2] * .3], [hand[0], y + hand[1], hand[2]]], [.055, .055, .048], 12);
     plastic(g, SKIN); g.sphere([hand[0], y + hand[1], hand[2]], .055, 14);
