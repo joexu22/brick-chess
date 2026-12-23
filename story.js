@@ -12,7 +12,7 @@ const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:$
 const PAPER = FONT + "color:#3b2412;background:#f6e6c4f2;border-radius:.8em;box-shadow:0 .2em 0 #a57f4b;padding:.7em 1.1em;line-height:1.35;";
 // mode: "title", "tell" (he is talking), "chapters", or "game" (the board, and nothing of this but his words)
 export const tale = { mode: "title" };
-const ui = { title: box("Brick Chess"), under: box("A game of kings, a long way from home"), story: box("Story", true), quick: box("Quick Play", true), name: box("Old Barnaby"), words: box(), next: box("Next", true), skip: box("Skip", true), head: box("Choose a tale"), back: box("Back", true), hear: box("Hear the intro", true), note: box(), cards: CHAPTERS.map(() => box("", true)) };
+const ui = { title: box("Brick Chess"), under: box("A game of kings, a long way from home"), story: box("Story", true), quick: box("Quick Play", true), go: box("Continue", true), name: box("Old Barnaby"), words: box(), next: box("Next", true), skip: box("Skip", true), head: box("Choose a tale"), back: box("Back", true), hear: box("Hear the intro", true), note: box(), cards: CHAPTERS.map(() => box("", true)) };
 
 // ---- his voice
 let lines = [], at = 0, then = null, speech = null, began = false, clock = 0, said = null;
@@ -39,11 +39,12 @@ export function present(f, dt, hooks) {
   const title = mode === "title", talk = mode === "tell", list = mode === "chapters";
   put(ui.title, title, X, small ? 92 : 74, small ? 380 : 620, 80, FONT + "color:#ffe9b0;font-weight:900;text-shadow:0 .06em 0 #7a3d12,0 .12em .3em #000a;pointer-events:none;", small ? 54 : 70);
   put(ui.under, title, X, small ? 142 : 128, 380, 26, FONT + "color:#fff3d6;text-shadow:0 1px 4px #000c;pointer-events:none;", 16);
-  put(ui.story, title, small ? X : X - 118, f.h - (small ? 152 : 74), small ? 270 : 216, 60, KEY(), 25);
-  ui.quick.text = hooks.going ? "Continue Game" : "Quick Play";
-  put(ui.quick, title, small ? X : X + 118, f.h - (small ? 78 : 74), small ? 270 : 216, 60, KEY("#3fae8f", "#062b22", "#23705a"), hooks.going ? 22 : 25);
+  // Story and Quick Play, and before them the game left standing, if there is one
+  const row = hooks.going ? [[ui.go, "#ff7a4d", "#3b0f00", "#ad4020"]] : []; if (!hooks.going) put(ui.go, false, 0, 0, 1, 1, "", 1);
+  row.push([ui.story], [ui.quick, "#3fae8f", "#062b22", "#23705a"]);
+  row.forEach(([b, c, ink, low], i) => { const k = i - (row.length - 1) / 2; put(b, title, small ? X : X + k * 222, small ? f.h - 60 - (row.length - 1 - i) * 72 : f.h - 66, small ? 270 : 206, small ? 58 : 60, KEY(c, ink, low), 24); });
   // his words: under him while he tells a tale, at the top of the board when a chapter is over
-  const w = Math.min(f.w - 24, talk ? 620 : 470), h = talk ? (small ? 150 : 100) : (small ? 104 : 80), y = talk ? f.h - (small ? 160 : 118) : small ? 124 : 112, speaks = (talk || mode === "game") && !!said;
+  const w = Math.min(f.w - 24, talk ? 620 : 470), h = talk ? (small ? 150 : 100) : (small ? 104 : 80), y = talk ? f.h - (small ? 160 : 118) : small ? 142 : 130, speaks = (talk || mode === "game") && !!said;
   ui.words.text = said ? said.say : ""; put(ui.words, speaks, X, y, w, h, PAPER + "z-index:4;pointer-events:none;", talk ? (small ? 18 : 19) : 15);
   put(ui.name, speaks, X - w / 2 + 76, y - h / 2 - 2, 120, 26, FONT + "color:#fff3d6;background:#7a3d12;border-radius:.6em;z-index:5;pointer-events:none;", 14);
   ui.next.text = at + 1 < lines.length ? "Next" : then && lines.length === 1 ? "Play" : "Choose a tale";
@@ -53,12 +54,13 @@ export function present(f, dt, hooks) {
   ui.cards.forEach((b, i) => {
     const c = CHAPTERS[i], won = !!(hooks.won & 1 << i), names = SETS[c.set].names, tall = small ? 78 : 118, step = small ? Math.min(88, (f.h - 150) / 6) : 134;
     b.text = `${won ? "★ " : ""}${i + 1}. ${c.title}\n${names[c.side]} against ${names[-c.side]}\n${LEVELS[c.level].name}`;
-    put(b, list, small ? (f.w - 50) / 2 : X + (i % 3 - 1) * 226, small ? 72 + step / 2 + i * step : 134 + Math.floor(i / 3) * step + 10, small ? f.w - 74 : 212, small ? Math.min(tall, step - 9) : tall, KEY(c.set ? "#f0c48a" : "#a9d8e6", "#2c1a0c", c.set ? "#a8713a" : "#4f8ea1") + "white-space:pre-line;line-height:1.35;" + (won ? "border:3px solid #f2b72e;" : ""), small ? 14 : 16);
+    put(b, list, small ? (f.w - 50) / 2 : X + (i % 3 - 1) * 226, small ? 72 + step / 2 + i * step : 134 + Math.floor(i / 3) * step + 10, small ? f.w - 74 : 212, small ? Math.min(tall, step - 9) : tall, KEY(c.set ? "#f0c48a" : "#a9d8e6", "#2c1a0c", c.set ? "#a8713a" : "#4f8ea1") + "white-space:pre-line;line-height:1.35;" + (won ? "border:3px solid #f2b72e;" : ""), small ? 14 : 15);
   });
   put(ui.back, list, small ? X - 88 : X - 92, f.h - 34, 150, 42, KEY("#5b6f80", "#fff", "#33434f"), 16); put(ui.hear, list, small ? X + 88 : X + 92, f.h - 34, 164, 42, KEY(), 16);
   ui.note.text = note; put(ui.note, list && noted > 0, X, f.h - 76, Math.min(f.w - 16, 400), 32, PAPER + "padding:.3em;z-index:6;", 14);
 
   if (title && ui.story.press.pressed) return hooks.won ? toChapters() : tell(INTRO, toChapters);
+  if (title && ui.go.press.pressed) { tale.mode = "game"; return; }
   if (title && ui.quick.press.pressed) { tale.mode = "game"; hooks.quick(); return; }
   if (talk) { if (ui.skip.press.pressed) finish(); else if (ui.next.press.pressed) onward(); else if (over() && lines.length > 1 && at + 1 < lines.length) onward(); return; }
   if (list) { if (ui.back.press.pressed) return toTitle(); if (ui.hear.press.pressed) return tell(INTRO, toChapters); ui.cards.forEach((b, i) => { if (b.press.pressed) openChapter(i + 1, hooks.start); }); }
@@ -79,6 +81,6 @@ export function perform(time, view) {
   const flick = 1 + .1 * Math.sin(time * 11) + .08 * Math.sin(time * 17.3 + 1) + .05 * Math.sin(time * 29);
   cast.fire.size.x = cast.fire.size.z = 1 + (flick - 1) * .5; cast.fire.size.y = flick; cast.fire.rotation.y = Math.sin(time * 1.3) * .4; cast.glow["light/lamp"].intensity = 5 * flick;
   // the camera looks at him from across the fire, drifting a little
-  const tall = canvas.height > canvas.width, far = tall ? 5.4 : 4.1, a = Math.sin(time * .11) * .09, up = tall ? .75 : tale.mode === "title" ? .82 : .62;
+  const tall = canvas.height > canvas.width, far = tall ? 5.4 : 4.1, a = Math.sin(time * .11) * .09, up = tall ? .75 : tale.mode === "title" ? 1.2 : .62;
   view.at.x = x + Math.sin(a) * far; view.at.y = y + 1.25; view.at.z = z - Math.cos(a) * far; view.rotation.x = Math.atan2(up - 1.25, far); view.rotation.y = Math.PI - a; view.rotation.z = 0;
 }

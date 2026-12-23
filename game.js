@@ -71,7 +71,7 @@ function dress(want, story) {
   if (want === set && story === camp) return; const other = want !== set; set = want; camp = story; const s = SETS[set]; NAMES = s.names; score.set = story ? 1 : set; score.camp = story;
   for (const t of place) destroy(t); strike();
   const west = story || set === 1;
-  place = [spawn({ mine: true, "light/sun": { intensity: story ? .5 : 1.75, angle: .03 }, rotation: story ? [-.16, 2.5, 0] : [-.85, .75, 0], color: story ? [.78, .13, 50] : [.98, .05, 80] }), spawn({ [west ? "desert" : "sea"]: true, at: [1, 0, -1.25, 0], size: [1200, 1, 1200] })];
+  place = [spawn({ mine: true, "light/sun": { intensity: story ? .62 : 1.75, angle: .03 }, rotation: story ? [-.16, 2.5, 0] : [-.85, .75, 0], color: story ? [.85, .075, 60] : [.98, .05, 80] }), spawn({ [west ? "desert" : "sea"]: true, at: [1, 0, -1.25, 0], size: [1200, 1, 1200] })];
   if (story) place.push(...pitch());
   else place.push(spawn({ board: { west }, at: [1, 0, 0, 0] }), ...s.round.map(([kind, x, y, z, a]) => spawn({ isle: { kind }, at: [1, x, y, z], rotation: [0, a, 0] })));
   if (ready && other) { lay(); remark(); }
@@ -244,7 +244,7 @@ export function step(dt) {
   dress(SETS[g.set] ? g.set : 0, tale.mode !== "game"); follow(g); judge(g, first);
   let won = 0; for (const y of having("tale", "player")) if (y.player === me) won = y.tale.won;
   const was = tale.mode, f = fit(canvas.width > canvas.height ? 560 : 400);
-  present(f, dt, { won, going: g.count > 0 && !now.over && !g.resigned, start: (n) => begin(g, n), quick: () => { if (g.chapter && (now.over || g.resigned) && runsGame(g)) { g.chapter = 0; g.level = 2; fresh(g, 1); } } });
+  present(f, dt, { won, going: (g.count > 0 || (g.chapter > 0 && mine(g) !== 0)) && !now.over && !g.resigned, start: (n) => begin(g, n), quick: () => { if (runsGame(g) && (g.chapter || g.count)) { if (g.chapter) g.level = 2; g.chapter = 0; fresh(g, 1); } } });
   if (was !== "game" || tale.mode !== "game") { down = null; menu = ""; point([]); for (const b of every()) f.put(b, 0, 0, 1, 1, HIDE); return; }
   const s = screen(g), m = mine(g);
   if (ui.menu.press.pressed) return toTitle();
