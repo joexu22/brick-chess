@@ -144,7 +144,7 @@ function screen(g) {
   f.put(ui.score, f.w / 2, top + 36, Math.min(f.w - 16, 390), 24, a || b ? FONT + "color:#fff;text-shadow:0 1px 3px #0009;pointer-events:none;white-space:pre;" : HIDE, 13);
   const row = small ? [f.w / 2 - 131, f.w / 2, f.w / 2 + 131] : [f.w / 2 - 141, f.w / 2, f.w / 2 + 141], wide = small ? 123 : 132;
   f.put(ui.fresh, row[0], low, wide, 40, runs ? KEY() : HIDE, 15);
-  ui.level.text = g.level ? `Computer: ${LEVELS[g.level].name}` : "Two players"; f.put(ui.level, row[1], low, wide, 40, runs ? KEY("#fff4d8", "#12304c", "#bfae84") : HIDE, 13);
+  ui.level.text = g.level ? `Computer: ${LEVELS[g.level].name}` : "Two players"; f.put(ui.level, row[1], low, wide, 40, runs ? KEY("#fff4d8", "#12304c", "#bfae84") : HIDE, 12);
   f.put(ui.invite, row[2], low, wide, 40, KEY("#3fae8f", "#062b22", "#23705a"), 15);
   const m = mine(g), free = !m && [1, -1].find((s) => seat(g, s) === null || !here(seat(g, s)));
   const swap = m && g.level && !now.played ? `Play as ${NAMES[-m]}` : !m && !now.played && g.level && runs ? "Play as Pirates" : free && !runs ? `Join as ${NAMES[free]}` : m && now.played && !end ? "Resign" : "";
