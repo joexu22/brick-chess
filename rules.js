@@ -103,7 +103,7 @@ function key(s) {
   if (s.ep >= 0) for (const m of legal(s)) if (to(m) === s.ep && Math.abs(s.b[from(m)]) === PAWN) ep = s.ep;
   return s.b.join() + "|" + s.turn + "|" + s.rights + "|" + ep;
 }
-function bare(b) {
+export function bare(b) {
   let minor = 0, knights = 0; const shades = new Set();
   for (let q = 0; q < 64; q++) {
     const k = Math.abs(b[q]);

@@ -5,6 +5,7 @@ import { replay, from, to, promo, PAWN, KING, QUEEN, ROOK, BISHOP, KNIGHT } from
 import { think, LEVELS } from "./brain.js";
 import { TALL, COLORS } from "./figures.js";
 import { play } from "./noise.js";
+import { fish, leela, ask, tip, written } from "./advisor.js";
 import { score, toggle, conduct } from "./music.js";
 
 const NAMES = { 1: "Navy", [-1]: "Pirates" }, MOST = 598;
@@ -27,8 +28,30 @@ function may(g, side) {
   if (g.level > 0) return have === 0 && !(seat(g, -side) !== null && here(seat(g, -side)));
   return have === 0 || others() === 0;
 }
+// the person across the board, if there is one
+const m0 = (g) => { const m = mine(g), p = m ? seat(g, -m) : null; return p !== null && p !== me && here(p) ? p : null; };
 const runsGame = (g) => mine(g) !== 0 || !((g.white !== null && here(g.white)) || (g.black !== null && here(g.black)));
 const botSide = (g) => { if (!g.level) return 0; const m = mine(g); return m ? -m : 0; };
+
+// ---- the engines' advice
+const ADVICE = ["Engine: Off", "Stockfish", "Leela", "Both engines"];
+const own = () => { for (const t of having("advice", "player")) if (t.player === me) return t.advice; return null; };
+const helpOf = (p) => { for (const t of having("advice", "player")) if (t.player === p) return t.advice.engine; return 0; };
+let arrows = [], drawn = "";
+// Each engine asked for, with what it says of the position on the board: only when the next move is mine to make.
+function counsel(g) {
+  const want = own()?.engine || 0; if (!want || !me || now.over || g.resigned || shown !== g.count || now.s.turn === botSide(g) || !may(g, now.s.turn)) return [];
+  const id = g.round * 1000 + g.count + 1; let moves = null;
+  return [[1, fish], [2, leela]].filter(([bit]) => want & bit).map(([bit, e]) => {
+    if (e.id !== id) { moves ??= Array.from({ length: g.count }, (_, i) => g.moves[i]); ask(e, id, moves); }
+    const said = tip(e, id); return { bit, e, said: said && now.can.includes(said.move) ? said : null };
+  });
+}
+function point(all) {
+  const by = new Map(); for (const { bit, said } of all) if (said) by.set(said.move, (by.get(said.move) || 0) | bit);
+  const key = [...by].join(";"); if (key === drawn) return; drawn = key; for (const a of arrows) destroy(a);
+  arrows = [...by].map(([m, kind], i) => { const x = xOf(from(m)), z = zOf(from(m)), dx = xOf(to(m)) - x, dz = zOf(to(m)) - z; return spawn({ arrow: { kind, long: Math.round(Math.hypot(dx, dz) * 10) }, at: [1, x, .03 + i * .02, z], rotation: [0, Math.atan2(-dx, -dz), 0] }); });
+}
 
 // ---- the board as this device shows it
 let now = replay([], 0), round = -1, shown = -1, ready = false;
@@ -121,7 +144,7 @@ function under(o, d) {
 const FONT = "font-family:ui-rounded,'SF Pro Rounded','Nunito',system-ui,sans-serif;font-weight:700;box-sizing:border-box;text-align:center;";
 const CARD = FONT + "color:#fff8e6;background:#12304ce8;border-radius:.7em;box-shadow:0 .18em 0 #0b1f33;";
 const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:${ink};background:${c};border-radius:.6em;box-shadow:0 .2em 0 ${low};cursor:pointer;&:hover{filter:brightness(1.08)}&:active{transform:translateY(.12em);box-shadow:0 .08em 0 ${low}}`;
-const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true) };
+const ui = { state: box(), score: box(), fresh: box("New game", true), level: box("", true), invite: box("Invite friend", true), swap: box("", true), pick: box("Promote to"), q: box("Queen", true), n: box("Knight", true), r: box("Rook", true), b: box("Bishop", true), again: box("Play again", true), music: box("♫", true), engine: box("", true), tip1: box("", true), tip2: box("", true) };
 const HIDE = "display:none";
 const GLYPH = ["", "♟", "♞", "♝", "♜", "♛"], VALUE = [0, 1, 3, 3, 5, 9];
 const haul = (side) => [...now.taken[side]].sort((a, b) => b - a).map((k) => GLYPH[k]).join("");
@@ -141,23 +164,32 @@ function screen(g) {
   const top = 30, low = f.h - 30;
   const text = words(g); ui.state.text = text; f.put(ui.state, f.w / 2, top, small ? 300 : 290, 38, CARD + "pointer-events:none;", 17);
   const a = haul(1), b = haul(-1), sum = (s) => now.taken[s].reduce((n, k) => n + VALUE[k], 0), lead = sum(1) - sum(-1);
-  ui.score.text = a || b ? `Navy ${a || "–"}   Pirates ${b || "–"}${lead ? `   ${lead > 0 ? "Navy" : "Pirates"} +${Math.abs(lead)}` : ""}` : "";
-  f.put(ui.score, f.w / 2, top + 36, Math.min(f.w - 16, 390), 24, a || b ? FONT + "color:#fff;text-shadow:0 1px 3px #0009;pointer-events:none;white-space:pre;" : HIDE, 13);
-  const row = small ? [f.w / 2 - 131, f.w / 2, f.w / 2 + 131] : [f.w / 2 - 141, f.w / 2, f.w / 2 + 141], wide = small ? 123 : 132;
+  const foe = m0(g), helped = foe && helpOf(foe) ? `${foe.name || "Your opponent"} is using ${["", "Stockfish", "Leela", "both engines"][helpOf(foe)]}` : "";
+  ui.score.text = helped && Math.floor(time.now / 4) % 2 ? helped : a || b ? `Navy ${a || "–"}   Pirates ${b || "–"}${lead ? `   ${lead > 0 ? "Navy" : "Pirates"} +${Math.abs(lead)}` : ""}` : helped;
+  f.put(ui.score, f.w / 2, top + 36, Math.min(f.w - 16, 390), 24, a || b || helped ? FONT + "color:#fff;text-shadow:0 1px 3px #0009;pointer-events:none;white-space:pre;" : HIDE, 13);
+  const row = small ? [f.w / 2 - 131, f.w / 2, f.w / 2 + 131] : [f.w / 2 - 207, f.w / 2 - 69, f.w / 2 + 207], wide = small ? 123 : 130;
   f.put(ui.fresh, row[0], low, wide, 40, runs ? KEY() : HIDE, 15);
   ui.level.text = g.level ? `Computer: ${LEVELS[g.level].name}` : "Two players"; f.put(ui.level, row[1], low, wide, 40, runs ? KEY("#fff4d8", "#12304c", "#bfae84") : HIDE, 12);
   f.put(ui.invite, row[2], low, wide, 40, KEY("#3fae8f", "#062b22", "#23705a"), 15);
   const m = mine(g), free = !m && [1, -1].find((s) => seat(g, s) === null || !here(seat(g, s)));
   const swap = m && g.level && !now.played ? `Play as ${NAMES[-m]}` : !m && !now.played && g.level && runs ? "Play as Pirates" : free && !runs ? `Join as ${NAMES[free]}` : m && now.played && !end ? "Resign" : "";
-  ui.swap.text = swap; f.put(ui.swap, small ? f.w / 2 : f.w - 66, small ? low - 50 : top, 118, 34, swap ? KEY("#12304ce0", "#fff8e6", "#0b1f33") : HIDE, 13);
+  ui.swap.text = swap; f.put(ui.swap, small ? f.w / 2 + 98 : f.w - 66, small ? low - 48 : top, small ? 150 : 118, 34, swap ? KEY("#12304ce0", "#fff8e6", "#0b1f33") : HIDE, 13);
+  const help = own()?.engine || 0; ui.engine.text = ADVICE[help];
+  f.put(ui.engine, small ? f.w / 2 - 98 : f.w / 2 + 69, small ? low - 48 : low, small ? 150 : 130, small ? 34 : 40, KEY(help ? "#8f6be8" : "#e3dcf7", help ? "#fff" : "#2b1c55", help ? "#5a3fa6" : "#a79ac9"), small ? 13 : 14);
+  const said = counsel(g); point(said);
+  [ui.tip1, ui.tip2].forEach((b, i) => {
+    const c = said[i]; if (!c) { b.text = ""; f.put(b, 0, 0, 1, 1, HIDE); return; }
+    const words = c.said ? `${c.e.title}: ${written(now.s, now.can, c.said.move)}   ${c.said.score}   ▶ Play` : `${c.e.title} ${c.e.state === "failed" ? "could not start" : c.e.state === "loading" ? "is loading…" : "is thinking…"}`;
+    b.text = words; const y = small ? 92 + i * 42 : 84 + i * 42, w = small ? 270 : 236;
+    f.put(b, small ? f.w / 2 : w / 2 + 12, y, w, 36, (c.bit === 1 ? KEY("#2f9e6b", "#fff", "#1c6644") : KEY("#8f4fd0", "#fff", "#5c2e8c")) + "white-space:pre;" + (c.said ? "" : "opacity:.75;"), 14);
+  });
   f.put(ui.pick, f.w / 2, f.h / 2 - 48, 330, 116, asking ? CARD + "align-items:flex-start;padding-top:.6em;z-index:2;" : HIDE, 17);
   [ui.q, ui.n, ui.r, ui.b].forEach((x, i) => f.put(x, f.w / 2 - 117 + i * 78, f.h / 2 - 30, 72, 46, asking ? KEY() + "z-index:3;" : HIDE, 15));
   f.put(ui.again, f.w / 2, small ? low - 104 : low - 52, 150, 44, end && runs ? KEY("#ff7a4d", "#3b0f00", "#ad4020") : HIDE, 18);
   f.put(ui.music, small ? 25 : 30, top, 40, 38, (score.on ? KEY("#f2b72e") : KEY("#5b6f80", "#1c2b38", "#33434f")) + (score.on ? "" : "text-decoration:line-through;"), 20);
-  return { swap, free };
+  return { swap, free, said };
 }
 
-let arm = false;
 export function step(dt) {
   const t = table(); if (!t || !me) return;
   const g = t.match; follow(g);
@@ -165,6 +197,8 @@ export function step(dt) {
   if (ui.fresh.press.pressed || ui.again.press.pressed) fresh(g, m || 1);
   if (ui.music.press.pressed) toggle();
   score.battle = !now.over && !g.resigned && now.taken[1].length + now.taken[-1].length >= 8;
+  if (ui.engine.press.pressed) { const a = own(); if (a) a.engine = (a.engine + 1) % 4; }
+  [ui.tip1, ui.tip2].forEach((b, i) => { const c = s.said[i]; if (b.press.pressed && c?.said && shown === g.count) { sit(g, now.s.turn); commit(g, c.said.move); } });
   if (ui.level.press.pressed) g.level = (g.level + 1) % 4;
   if (ui.invite.press.pressed) { if (runsGame(g) && g.level) g.level = 0; open("spawn:invite"); }
   if (ui.swap.press.pressed) {

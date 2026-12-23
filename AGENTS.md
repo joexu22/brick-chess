@@ -11,3 +11,4 @@ Notes about this game go below.
 
 - Brick Chess: `match.js` on the one shared `table` holds the list of moves, which is the whole game. `rules.js` (rules) and `brain.js` (computer) draw nothing and run under bun. `game.js` turns moves into pieces, taps into moves, and draws the controls. `figures.js` models the twelve pieces.
 - All art is original. Do not add LEGO's name, logo or files from the 1998 game.
+- Engine advice: `advisor.js` runs `stockfish.js` (Stockfish 19 Lite, GPLv3) and `leela.js` (own PUCT search over the Leela network 744706 through `leela-net.js`) as threads. Their data are two zips in Spawn's store. `tools/` holds how they were made. Keep the licence notes in `stockfish.js` and `CREDITS.md`.

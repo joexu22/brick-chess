@@ -1,0 +1,25 @@
+// 3x3 convolution over an 8x8 board, channels last, on a 10x10 padded input. Weights lie [out/32][tap 9][in][32].
+export function conv3(input: usize, nin: i32, output: usize, nout: i32, weights: usize, bias: usize): void {
+  const row: usize = <usize>nin * 40; // bytes across ten squares
+  for (let b = 0; b < nout; b += 32) {
+    const wb = weights + <usize>(b * 9 * nin) * 4, bb = bias + <usize>b * 4;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      let a0 = v128.load(bb), a1 = v128.load(bb, 16), a2 = v128.load(bb, 32), a3 = v128.load(bb, 48), a4 = v128.load(bb, 64), a5 = v128.load(bb, 80), a6 = v128.load(bb, 96), a7 = v128.load(bb, 112);
+      let w = wb;
+      for (let ty = 0; ty < 3; ty++) for (let tx = 0; tx < 3; tx++) {
+        const py = y + ty, px = x + tx;
+        if (py == 0 || py == 9 || px == 0 || px == 9) { w += <usize>nin * 128; continue; }
+        let p = input + <usize>py * row + <usize>(px * nin) * 4; const end = p + <usize>nin * 4;
+        for (; p < end; p += 4, w += 128) {
+          const v = load<f32>(p); if (v == 0) continue; const s = f32x4.splat(v);
+          a0 = f32x4.add(a0, f32x4.mul(s, v128.load(w))); a1 = f32x4.add(a1, f32x4.mul(s, v128.load(w, 16)));
+          a2 = f32x4.add(a2, f32x4.mul(s, v128.load(w, 32))); a3 = f32x4.add(a3, f32x4.mul(s, v128.load(w, 48)));
+          a4 = f32x4.add(a4, f32x4.mul(s, v128.load(w, 64))); a5 = f32x4.add(a5, f32x4.mul(s, v128.load(w, 80)));
+          a6 = f32x4.add(a6, f32x4.mul(s, v128.load(w, 96))); a7 = f32x4.add(a7, f32x4.mul(s, v128.load(w, 112)));
+        }
+      }
+      const o = output + <usize>(y + 1) * (<usize>nout * 40) + <usize>((x + 1) * nout + b) * 4;
+      v128.store(o, a0); v128.store(o, a1, 16); v128.store(o, a2, 32); v128.store(o, a3, 48); v128.store(o, a4, 64); v128.store(o, a5, 80); v128.store(o, a6, 96); v128.store(o, a7, 112);
+    }
+  }
+}

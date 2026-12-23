@@ -1,0 +1,12 @@
+// lc0 network -> leela.bin: "LEEL", then each tensor as f32 scale per output and i16 weights, batch norm folded in.
+import {load,fields,layer} from "./parse.mjs"; import {writeFileSync} from "node:fs";
+const w=fields(load(process.argv[2])[10][0]);
+const vals=(b)=>{const l=layer(b),n=l.params.length/2,o=new Float32Array(n),d=new DataView(l.params.buffer,l.params.byteOffset);for(let i=0;i<n;i++)o[i]=l.min+(l.max-l.min)*d.getUint16(2*i,true)/65535;return o};
+const out=[]; const put=(a)=>out.push(Buffer.from(a.buffer,a.byteOffset,a.byteLength));
+function tensor(W,nout,bias){const per=W.length/nout,sc=new Float32Array(nout),q=new Int16Array(W.length);for(let o=0;o<nout;o++){let m=0;for(let i=0;i<per;i++)m=Math.max(m,Math.abs(W[o*per+i]));sc[o]=m/32767||1;for(let i=0;i<per;i++)q[o*per+i]=Math.round(W[o*per+i]/sc[o])}put(sc);put(bias);put(q);if(q.length%2)put(new Int16Array(1))}
+function conv(b,nout){const f=fields(b),W=vals(f[1][0]);let bias;const per=W.length/nout;if(f[3]){const mean=vals(f[3][0]),v=vals(f[4][0]),g=f[5]?vals(f[5][0]):null,be=f[6]?vals(f[6][0]):null;bias=new Float32Array(nout);for(let o=0;o<nout;o++){const s=(g?g[o]:1)/Math.sqrt(v[o]+1e-5);bias[o]=(be?be[o]:0)-mean[o]*s;for(let i=0;i<per;i++)W[o*per+i]*=s}}else bias=vals(f[2][0]);tensor(W,nout,bias)}
+conv(w[1][0],128); for(const r of w[2]){const f=fields(r);conv(f[1][0],128);conv(f[2][0],128);const s=fields(f[3][0]);
+ // dense layers are stored output by input
+ tensor(vals(s[1][0]),32,vals(s[2][0])); tensor(vals(s[3][0]),256,vals(s[4][0]));}
+conv(w[11][0],128); conv(w[3][0],80); conv(w[6][0],32); tensor(vals(w[7][0]),128,vals(w[8][0])); tensor(vals(w[9][0]),3,vals(w[10][0]));
+const b=Buffer.concat([Buffer.from("LEEL"),...out]); writeFileSync(process.argv[3],b); console.log("wrote",b.length);

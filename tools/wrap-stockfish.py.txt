@@ -1,0 +1,40 @@
+import os
+t=open('/private/tmp/claude-501/s/679393457614/scratchpad/sf/sf.js').read()
+def cut(a,b,put='',keep_b=True):
+    global t
+    assert t.count(a)==1,(t.count(a),a); i=t.index(a); j=t.index(b,i+len(a)); t=t[:i]+put+t[j if keep_b else j+len(b):]
+# the factory alone, without the launcher after it
+start=t.index('!function(){function e(){')+len('!function(){'); end=t.index('"undefined"!=typeof globalThis&&"string"==typeof globalThis.name'); t=t[start:end]
+cut('globalThis.document?.currentScript?.src','',"undefined")
+cut('a=globalThis.process?.versions',';','a=false')
+cut('"undefined"!=typeof global&&"[object process]"===','fetch=null)','',False) if t.count('"undefined"!=typeof global&&"[object process]"===')==1 else None
+cut('if(a){var d=require("node:fs")','var h,m,w=console.log','var d;')
+cut('globalThis.window?.prompt&&null!==(e=window.prompt("Input: "))&&(e+="\\n")','','0')
+cut('globalThis.navigator?.language??"C"','','"C"')
+cut('if(!h&&!a)try{','return async function(e,t)','')
+cut('var t=await f(e);return new Uint8Array(t)','','throw 0')
+cut('if(a){var e=require("node:crypto");return t=>(e.randomFillSync(t),0)}','','')
+cut('return"object"==typeof exports&&"object"==typeof module?','return t' if False else ',t}','return t}',False)
+assert t.count('a=false;,')==1; t=t.replace('a=false;,','a=false;'); t=t.replace('"undefined"!=typeof __filename?e=__filename:o&&(e=self.location.href)','e="stockfish.js"')
+open('/private/tmp/claude-501/s/679393457614/scratchpad/sf/core.js','w').write(t); print(t[:900]); print('...',t[-300:])
+head='''// Stockfish.js 19.0.2, lite single-threaded: the Stockfish chess engine, (c) its authors and Chess.com, LLC. Net by Chris Bao (sscg13).
+// License: GPLv3, https://www.gnu.org/licenses/gpl-3.0.html  Source: https://github.com/nmrugg/stockfish.js and https://github.com/official-stockfish/Stockfish
+// Changed for Brick Chess, December 2026: the loader's Node.js, web page and download branches are cut, and the launcher at the end is new.
+// The engine itself (the WebAssembly program) is as published. In: { wasm } once, then UCI lines. Out: UCI lines.
+'''
+tail='''
+// ---- the launcher
+let core = null; const early = [], waiting = [];
+const send = (line) => core.ccall("command", null, ["string"], [line], { async: /^go\\b/.test(line) });
+const flush = () => { while (waiting.length && !core._isSearching?.()) send(waiting.shift()); };
+// go and setoption wait for a search to end; stop and the rest go straight in
+const take = (line) => { if (/^(go|setoption|position|ucinewgame)/.test(line)) waiting.push(line); else send(line); flush(); };
+const begin = () => { if (core._isReady && !core._isReady()) return setTimeout(begin, 10); core.onDoneSearching = () => setTimeout(flush, 1); globalThis.onmessage = (e) => take(e.data); early.forEach(take); };
+globalThis.onmessage = (e) => {
+  if (!e.data.wasm) { early.push(e.data); return; }
+  core = { wasmBinary: e.data.wasm, locateFile: (name) => name, listener: (line) => postMessage(line) };
+  e_factory()(core).then(begin).catch((why) => { setTimeout(() => { throw why; }, 1); });
+};
+'''
+t=t.replace('function e(){','function e_factory(){var Buffer,process;',1)
+open(os.path.expanduser('~/spawn-games/brick-chess/stockfish.js'),'w').write(head+t+tail)

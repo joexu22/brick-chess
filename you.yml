@@ -2,3 +2,4 @@
 you:
   per: player
   guest: true
+  advice: {}
