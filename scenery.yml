@@ -1,4 +1,1 @@
-sun:
-  light/sun: { intensity: 1.75, angle: .03 }
-  rotation: [-.85, .75, 0]
-  color: [.98, .05, 80]
+# Everything here is put down by each device for itself: see dress() in game.js.
