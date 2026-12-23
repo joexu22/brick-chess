@@ -22,7 +22,7 @@ base=$(git rev-parse FETCH_HEAD)
 game_tree() (
   export GIT_INDEX_FILE="$stage/index"
   git read-tree "$1"
-  git rm -q -r --cached --ignore-unmatch .github README.md .gitignore
+  git rm -q -r --cached --ignore-unmatch .github README.md .gitignore dev
   git write-tree
 )
 target=$(game_tree "$source_sha")

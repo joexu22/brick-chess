@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# One command for working on Brick Chess. See the top of AGENTS.md.
+set -euo pipefail
+cd "$(dirname "$0")"; export PATH="$HOME/.bun/bin:$PATH"
+world=@jesterx/brick-chess repo=joexu22/brick-chess
+build_room="https://www.spawn.co/$world@dev"
+watch() { gh run watch "$1" -R "$repo" --exit-status --interval 5 >/dev/null || { gh run view "$1" -R "$repo" --log-failed | tail -30; echo "FAILED: https://github.com/$repo/actions/runs/$1"; exit 1; }; }
+# Spawn's client compiles only a clone of the world and does not follow links, so it gets a stand-in folder with copies of the game's files.
+game=$PWD/.spawn/game
+copy() { rsync -a --delete --exclude=/.git --exclude=/.github --exclude=/.spawn --exclude=/dev --exclude=/README.md --exclude=/.gitignore --exclude=node_modules ./ "$game/"; }
+stand_in() { rm -rf "$game"; mkdir -p "$game"; git init -q -b main "$game"; git -C "$game" remote add origin "https://git.spawn.co/$world.git"; copy; }
+case "${1:-help}" in
+  check) # the rules' tests, and a compile of the game
+    bun test ./.github/ci/chess.test.js; stand_in; out=$(cd "$game" && spawn preview --check 2>&1) || { echo "$out"; exit 1; }; echo "$out"; [[ $out == *"Compile passed"* ]] ;;
+  preview) # play these files in a browser, before shipping them
+    stand_in; (while sleep 1; do copy; done) & trap "kill $!" EXIT; cd "$game"; spawn preview ;;
+  ship) # send committed work on main to GitHub, which tests it and puts it in the build room
+    [[ $(git branch --show-current) == main ]] || { echo "ship works from main"; exit 1; }
+    [[ -z $(git status --porcelain) ]] || { echo "commit your work first:"; git status --short; exit 1; }
+    git pull -q --rebase origin main; "$0" check; git push -q origin main; sha=$(git rev-parse HEAD); id=
+    for _ in $(seq 20); do id=$(gh run list -R "$repo" --commit "$sha" --json databaseId --jq '.[0].databaseId // empty'); [[ -n $id ]] && break; sleep 2; done
+    [[ -n $id ]] || { echo "pushed, but no run started: https://github.com/$repo/actions"; exit 1; }
+    watch "$id"; echo "In the build room: $build_room" ;;
+  play) # play what is in the build room by script, on a computer's screen and a phone's, all at once
+    tmp=$(mktemp -d); bad=0
+    for f in .github/ci/plays/[a-z]*.js; do for glass in desk phone; do n=$(basename "$f" .js); [[ -z ${2:-} || $2 == "$n" ]] || continue
+      (cat .github/ci/plays/_head.js "$f" | spawn play --world "$world" --glass $glass --seconds 600 >"$tmp/$n-$glass" 2>&1 || true) & done; done; wait
+    for r in "$tmp"/*; do echo "== $(basename "$r")"; grep -E '^(All|Its check|[0-9]+ of|FAILED|The play stopped|picture)|Error' "$r" || true; grep -qE '^(All [0-9]+ checks|Its check) held' "$r" && ! grep -qE '^(FAILED|The play stopped)' "$r" || bad=1; done; exit $bad ;;
+  publish) # release the build room to all players. Only when the owner asks for it
+    [[ -n ${2:-} ]] || { echo 'usage: ./dev publish "what is new, for players"'; exit 1; }
+    last=$(gh run list -R "$repo" --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+    gh workflow run spawn.yml -R "$repo" --ref main -f publish=true -f notes="$2"; id=$last
+    for _ in $(seq 20); do sleep 2; id=$(gh run list -R "$repo" --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0'); [[ $id != "$last" ]] && break; done
+    [[ $id != "$last" ]] || { echo "no run started: https://github.com/$repo/actions"; exit 1; }
+    watch "$id"; echo "Live: https://www.spawn.co/$world" ;;
+  *) echo 'usage: ./dev check | preview | ship | play [story|hints|sets] | publish "notes"' ;;
+esac

@@ -18,6 +18,8 @@ License: gnu.org/licenses/gpl-3.0.html
 
 A neural network (744706) from the Leela Chess Zero project, run by this game's own code: lczero.org
 
+This game's source: github.com/joexu22/brick-chess
+
 Old Barnaby's voice, the music and the sounds were made with AI.`;
 
 // mode: "title", "credits", "tell" (he is talking), "chapters", or "game" (the board, and nothing of this but his words)

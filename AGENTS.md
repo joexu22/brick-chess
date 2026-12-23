@@ -1,3 +1,15 @@
+# Brick Chess
+
+## How to work on it
+
+Everything happens in the GitHub checkout (github.com/joexu22/brick-chess). Do not push to Spawn's own git remote or edit in the build room: the next deploy would stop on it.
+
+1. Edit the files and run `./dev check`.
+2. Commit on `main`, then run `./dev ship`. GitHub tests it and puts it in the private build room, and the command waits for the result.
+3. Run `./dev play` to test the build room by script. Look at the pictures it lists. Add a play in `.github/ci/plays/` for a new feature.
+
+`./dev publish "notes"` releases it to all players. Run it only when the owner asks for a release. `./dev` needs `bun`, `gh` signed in, and `spawn` signed in (`spawn login`).
+
 # A Spawn game
 
 This folder is the game. Install `spawn` with `bun add -g https://www.spawn.co/agent/spawnco-client.tgz`. Use SPAWN_TOKEN or `spawn login`.
