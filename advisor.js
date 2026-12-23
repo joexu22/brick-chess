@@ -38,8 +38,9 @@ async function wakeFish() {
         const mate = data.match(/score mate (-?\d+)/), cp = data.match(/score cp (-?\d+)/), depth = +data.match(/depth (\d+)/)[1];
         const rank = +(data.match(/multipv (\d+)/)?.[1] || 1) - 1; if (rank === 0) best = [];
         best[rank] = { move: read(data.match(/ pv (\S+)/)[1]), score: mate ? (mate[1] > 0 ? "Mate in " + mate[1] : "Mated in " + -mate[1]) : (cp[1] >= 0 ? "+" : "") + (cp[1] / 100).toFixed(2) };
-        if (best.length >= whole.length) whole = [...best];
-        if (depth > 7 && !e.next && best.length === 3) e.tip = { id: e.asked, best: whole, done: false };
+        const full = best.filter(Boolean).length === best.length; // a line can be left out, and leaves a gap
+        if (full && best.length >= whole.length) whole = [...best];
+        if (full && depth > 7 && !e.next && best.length === 3) e.tip = { id: e.asked, best: whole, done: false };
       } else if (data.startsWith("bestmove")) { ended(e); const first = read(data.split(" ")[1]), at = whole.findIndex((b) => b.move === first);
         if (at > 0) whole = [whole[at], ...whole.filter((_, i) => i !== at)];
         if (!e.next && whole.length) e.tip = { id: e.asked, best: whole, done: true }; best = []; whole = []; go(e); }
