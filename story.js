@@ -10,10 +10,6 @@ const FONT = "font-family:ui-rounded,'SF Pro Rounded','Nunito',system-ui,sans-se
 const HIDE = "display:none";
 const KEY = (c = "#f2b72e", ink = "#3a2300", low = "#b57d0c") => FONT + `color:${ink};background:${c};border-radius:.6em;box-shadow:0 .2em 0 ${low};cursor:pointer;&:hover{filter:brightness(1.08)}&:active{transform:translateY(.12em)}`;
 const PAPER = FONT + "color:#3b2412;background:#f6e6c4f2;border-radius:.8em;box-shadow:0 .2em 0 #a57f4b;padding:.7em 1.1em;line-height:1.35;";
-// mode: "title", "credits", "tell" (he is talking), "chapters", or "game" (the board, and nothing of this but his words)
-export const tale = { mode: "title" };
-const ui = { title: box("Brick Chess"), under: box("A game of kings, a long way from home"), story: box("Story", true), quick: box("Quick Play", true), go: box("Continue", true), name: box("Old Barnaby"), words: box(), next: box("Next", true), skip: box("Skip", true), credits: box("Credits", true), sheet: box(CREDITS), done: box("Back", true), head: box("Choose a tale"), back: box("Back", true), hear: box("Hear the intro", true), note: box(), cards: CHAPTERS.map(() => box("", true)) };
-
 const CREDITS = `Hints are worked out by two chess engines:
 
 Stockfish 19 Lite, by the Stockfish developers and Chess.com, LLC, with a net by Chris Bao. Free software under the GNU GPL, version 3, with no warranty. Its loader was changed for this game.
@@ -23,6 +19,10 @@ License: gnu.org/licenses/gpl-3.0.html
 A neural network (744706) from the Leela Chess Zero project, run by this game's own code: lczero.org
 
 Old Barnaby's voice, the music and the sounds were made with AI.`;
+
+// mode: "title", "credits", "tell" (he is talking), "chapters", or "game" (the board, and nothing of this but his words)
+export const tale = { mode: "title" };
+const ui = { title: box("Brick Chess"), under: box("A game of kings, a long way from home"), story: box("Story", true), quick: box("Quick Play", true), go: box("Continue", true), name: box("Old Barnaby"), words: box(), next: box("Next", true), skip: box("Skip", true), credits: box("Credits", true), sheet: box(CREDITS), done: box("Back", true), head: box("Choose a tale"), back: box("Back", true), hear: box("Hear the intro", true), note: box(), cards: CHAPTERS.map(() => box("", true)) };
 
 // ---- his voice
 let lines = [], at = 0, then = null, speech = null, began = false, clock = 0, said = null;
@@ -54,7 +54,7 @@ export function present(f, dt, hooks) {
   row.push([ui.story], [ui.quick, "#3fae8f", "#062b22", "#23705a"]);
   row.forEach(([b, c, ink, low], i) => { const k = i - (row.length - 1) / 2; put(b, title, small ? X : X + k * 222, small ? f.h - 60 - (row.length - 1 - i) * 72 : f.h - 66, small ? 270 : 206, small ? 58 : 60, KEY(c, ink, low), 24); });
   put(ui.credits, title, small ? 44 : 48, 24, 72, 28, FONT + "color:#fff3d6;background:#2a1408a0;border-radius:.6em;cursor:pointer;&:hover{background:#2a1408e0}", 13);
-  put(ui.sheet, thanks, X, (f.h - 60) / 2, Math.min(f.w - 20, 620), f.h - 84, PAPER + "white-space:pre-line;text-align:left;font-weight:600;overflow-wrap:anywhere;z-index:7;", small ? 14 : 15);
+  put(ui.sheet, thanks, small ? (f.w - 50) / 2 : X, (f.h - 60) / 2, small ? f.w - 66 : 620, f.h - 84, PAPER + "white-space:pre-line;text-align:left;font-weight:600;overflow-wrap:anywhere;z-index:7;", small ? 14 : 15);
   put(ui.done, thanks, X, f.h - 34, 150, 42, KEY(), 16);
   // his words: under him while he tells a tale, at the top of the board when a chapter is over
   const w = Math.min(f.w - 24, talk ? 620 : 470), h = talk ? (small ? 150 : 100) : (small ? 104 : 80), y = talk ? f.h - (small ? 160 : 118) : small ? 142 : 130, speaks = (talk || mode === "game") && !!said;
