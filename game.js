@@ -181,14 +181,17 @@ function screen(g) {
   const said = counsel(g); point(said);
   // Each engine's name and its three best moves: a column at the left, or a row each on an upright phone.
   [0, 1].forEach((i) => {
-    const c = said[i], y = small ? 84 + i * 62 : 76 + i * 146, tone = c?.bit === 1 ? ["#2f9e6b", "#1c6644"] : ["#8f4fd0", "#5c2e8c"];
-    ui.heads[i].text = !c ? "" : c.best.length ? `${c.e.title}: pick a move` : `${c.e.title} ${c.e.state === "failed" ? "could not start" : c.e.state === "loading" ? "is loading…" : "is thinking…"}`;
-    f.put(ui.heads[i], small ? f.w / 2 : 98, y, small ? 300 : 172, 20, c ? FONT + "color:#fff;text-shadow:0 1px 3px #000b;pointer-events:none;" : HIDE, 13);
+    const waits = !said.length && mine(g) !== 0 && !now.over && !g.resigned ? [[1, fish], [2, leela]].filter(([bit]) => help & bit)[i] : null;
+    const c = said[i] || (waits && { bit: waits[0], e: waits[1], best: [], idle: true }), y = small ? 84 + i * 62 : 76 + i * 146, tone = c?.bit === 1 ? ["#2f9e6b", "#1c6644"] : ["#8f4fd0", "#5c2e8c"];
+    ui.heads[i].text = !c ? "" : c.idle ? `${c.e.title}: waiting for your turn` : c.best.length ? `${c.e.title}: pick a move` : `${c.e.title} ${c.e.state === "failed" ? "could not start" : c.e.state === "loading" ? "is loading…" : "is thinking…"}`;
+    const mid = small ? (f.w - 56) / 2 : 98, step = (f.w - 62) / 3; // an upright phone keeps clear of Spawn's own buttons at the right
+    f.put(ui.heads[i], mid, y, small ? 300 : 172, 20, c ? FONT + "color:#fff;text-shadow:0 1px 3px #000b;pointer-events:none;" : HIDE, 13);
     for (let k = 0; k < 3; k++) {
       const b = ui.tips[i * 3 + k], o = c?.best[k]; b.text = o ? `${written(now.s, now.can, o.move)}  ${o.score}` : "";
-      f.put(b, small ? f.w / 2 + (k - 1) * 124 : 98, small ? y + 28 : y + 30 + k * 38, small ? 118 : 172, 34, o ? KEY(tone[0], "#fff", tone[1]) + "white-space:pre;" + (k ? "opacity:.86;" : "outline:2px solid #ffe9a8;") : HIDE, small ? 13 : 15);
+      f.put(b, small ? mid + (k - 1) * step : 98, small ? y + 28 : y + 30 + k * 38, small ? step - 6 : 172, 34, o ? KEY(tone[0], "#fff", tone[1]) + "white-space:pre;" + (k ? "opacity:.86;" : "") : HIDE, small ? 13 : 15);
     }
   });
+  if (small && menu === "level") for (const b of [ui.engine, ui.swap]) f.put(b, 0, 0, 1, 1, HIDE);
   // An open list stands over the button that opened it.
   if (menu === "level" && !runs) menu = "";
   const chosen = menu === "engine" ? help : g.level, mx = small ? (menu === "engine" ? f.w / 2 - 98 : row[1]) : menu === "engine" ? f.w / 2 + 69 : row[1], my = small && menu === "engine" ? low - 48 : low;

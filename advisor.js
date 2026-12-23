@@ -27,7 +27,7 @@ async function wakeFish() {
   const e = fish; e.state = "loading";
   try {
     const parts = await unzip(await files.bytes("cdn/value.d007564837abee7106da71cffe01b2e8b377e5ded0b9bfa72e66557daff0d1b2.zip"));
-    const w = e.thread = new Worker("stockfish.js"), wasm = parts["stockfish.wasm"].buffer; let best = [];
+    const w = e.thread = new Worker("stockfish.js"), wasm = parts["stockfish.wasm"].buffer; let best = [], whole = []; // whole: the last list it finished; a search may end part of the way through the next
     w.onerror = (x) => fall(e, x);
     w.onmessage = ({ data }) => {
       if (w !== e.thread) return;
@@ -38,8 +38,11 @@ async function wakeFish() {
         const mate = data.match(/score mate (-?\d+)/), cp = data.match(/score cp (-?\d+)/), depth = +data.match(/depth (\d+)/)[1];
         const rank = +(data.match(/multipv (\d+)/)?.[1] || 1) - 1; if (rank === 0) best = [];
         best[rank] = { move: read(data.match(/ pv (\S+)/)[1]), score: mate ? (mate[1] > 0 ? "Mate in " + mate[1] : "Mated in " + -mate[1]) : (cp[1] >= 0 ? "+" : "") + (cp[1] / 100).toFixed(2) };
-        if (depth > 7 && !e.next && best.length === 3) e.tip = { id: e.asked, best: [...best], done: false };
-      } else if (data.startsWith("bestmove")) { ended(e); if (!e.next && best[0]) e.tip = { id: e.asked, best: best.filter(Boolean), done: true }; best = []; go(e); }
+        if (best.length >= whole.length) whole = [...best];
+        if (depth > 7 && !e.next && best.length === 3) e.tip = { id: e.asked, best: whole, done: false };
+      } else if (data.startsWith("bestmove")) { ended(e); const first = read(data.split(" ")[1]), at = whole.findIndex((b) => b.move === first);
+        if (at > 0) whole = [whole[at], ...whole.filter((_, i) => i !== at)];
+        if (!e.next && whole.length) e.tip = { id: e.asked, best: whole, done: true }; best = []; whole = []; go(e); }
     };
     w.postMessage({ wasm }, [wasm]); w.postMessage("uci");
   } catch (x) { fail(e, x); }
