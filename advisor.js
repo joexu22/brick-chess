@@ -17,7 +17,7 @@ async function unzip(raw) {
   return out;
 }
 // state: "" not asked for yet, "loading", "ready", "failed". tip: { id, best: [{ move, score }], done } for the position with that id.
-// quiet: seconds since a search began with no end to it. A thread that goes quiet is replaced.
+// quiet: real seconds since a search began with no end to it. A thread that goes quiet is replaced.
 const engine = (title) => ({ title, state: "", why: "", thread: null, tip: null, id: 0, asked: 0, busy: false, next: null, last: null, quiet: 0, falls: 0 });
 export const fish = engine("Stockfish"), leela = engine("Leela");
 const QUIET = 9, FALLS = 4;
@@ -76,7 +76,12 @@ function fall(e, why) {
   e.thread = null; e.busy = false; e.quiet = 0; e.next ??= e.last;
   if (++e.falls >= FALLS) return fail(e, why); (e === fish ? wakeFish : wakeLeela)();
 }
-export function tend(dt) { for (const e of [fish, leela]) if (e.busy && (e.quiet += dt) > QUIET) fall(e, "no answer"); }
+// Real seconds, since a thread works in real time whatever the world's clock does; a page that was asleep counts for little.
+let before = 0;
+export function tend() {
+  const at = Date.now(), dt = Math.min(.5, (at - before) / 1000); before = at;
+  for (const e of [fish, leela]) if (e.busy && (e.quiet += dt) > QUIET) fall(e, "no answer");
+}
 // Ask an engine about a position, by an id of its own. Asking again for the same one costs nothing.
 export function ask(e, id, moves) {
   if (e.id !== id) { e.id = id; e.tip = null; e.next = { id, moves }; }

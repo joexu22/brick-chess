@@ -238,7 +238,7 @@ turn = orbit(view, (e, drag, pinch) => {
 let job = null, wait = 0;
 const EASE = (u) => u * u * (3 - 2 * u);
 on("frame", (time, dt) => {
-  tend(Math.min(dt, .5)); dt = Math.min(dt, .05); conduct(dt);
+  tend(); dt = Math.min(dt, .05); conduct(dt);
   const e = view.view, tall = canvas.height > canvas.width, t = table();
   if (t && me) { // sit behind your own pieces
     const want = mine(t.match) < 0 ? Math.PI : 0;
